@@ -5,7 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Metric, Snapshot, UsageRuntime } from "./types.ts";
+import type { Metric, Snapshot, UsageOptions, UsageRuntime } from "./types.ts";
 
 /**
  * @param {unknown} value Candidate object.
@@ -28,6 +28,8 @@ const REFRESH_DEADLINE_MS = 9000;
 const PUBLISH_WAIT_MS = 40;
 const CONTENTION_WAIT_MS = 4000;
 const CONTENTION_RETRY_MS = 100;
+export const CODEX_CONTENTION_WAIT_MS = 120_000;
+const CODEX_CONTENTION_RETRY_MS = 250;
 
 /**
  * @param {unknown} value Untrusted metric.
@@ -170,6 +172,20 @@ const readSnapshot = (
   }
 };
 
+const readCommittedUsage = (
+  file: string,
+  key: string,
+  now: number,
+  maxAge: number
+) => {
+  try {
+    using db = new DatabaseSync(file, { readOnly: true, timeout: 0 });
+    return readSnapshot(readRow(db, key), now, maxAge);
+  } catch {
+    return null;
+  }
+};
+
 const isBusy = (error: unknown) =>
   isRecord(error) &&
   isFiniteNumber(error.errcode) &&
@@ -177,12 +193,13 @@ const isBusy = (error: unknown) =>
 
 const retryBusy = async <T extends { busy: boolean }>(
   attempt: () => T,
-  deadline: number
+  deadline: number,
+  interval = CONTENTION_RETRY_MS
 ): Promise<T> => {
   const result = attempt();
   if (result.busy && performance.now() < deadline) {
-    await delay(CONTENTION_RETRY_MS);
-    return await retryBusy(attempt, deadline);
+    await delay(interval);
+    return await retryBusy(attempt, deadline, interval);
   }
   return result;
 };
@@ -198,17 +215,25 @@ const claimRefresh = (
   key: string,
   now: number,
   token: string,
-  maxAge: number
+  maxAge: number,
+  codex: boolean
 ) => {
   let snapshot: Snapshot | null = null;
   let claimed = false;
+  let waitingForLease = false;
   try {
     mkdirSync(path.dirname(file), { mode: 0o700, recursive: true });
     closeSync(openSync(file, "a", 0o600));
     using db = new DatabaseSync(file, { timeout: 0 });
     db.exec(schema);
-    const row = readRow(db, key);
+    let row = readRow(db, key);
     snapshot = readSnapshot(row, now, maxAge);
+    if (
+      codex &&
+      db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal"
+    ) {
+      db.exec("PRAGMA journal_mode = WAL");
+    }
     const clock = Date.now();
     if (
       !row ||
@@ -229,13 +254,20 @@ const claimRefresh = (
         `)
           .run(key, token, clock + REFRESH_LEASE_MS, now, clock).changes === 1;
       if (!claimed) {
-        snapshot = readSnapshot(readRow(db, key), now, maxAge);
+        row = readRow(db, key);
+        snapshot = readSnapshot(row, now, maxAge);
       }
     }
+    waitingForLease =
+      !claimed &&
+      isFiniteNumber(row?.lease_until) &&
+      row.lease_until > clock &&
+      isFiniteNumber(row.next_attempt_at) &&
+      row.next_attempt_at <= now;
   } catch (error) {
-    return { busy: isBusy(error), claimed: false, snapshot };
+    return { busy: isBusy(error), claimed: false, snapshot, waitingForLease };
   }
-  return { busy: false, claimed, snapshot };
+  return { busy: false, claimed, snapshot, waitingForLease };
 };
 
 /**
@@ -253,7 +285,8 @@ const finishRefresh = (
   now: number,
   nextAttemptAt: number,
   snapshot: Snapshot | null,
-  maxAge: number
+  maxAge: number,
+  codex: boolean
 ) => {
   const fetched = snapshot === null ? null : { ...snapshot, fetchedAt: now };
   try {
@@ -266,7 +299,7 @@ const finishRefresh = (
         next_attempt_at = MAX(next_attempt_at, ?),
         lease_token = NULL,
         lease_until = 0
-      WHERE cache_key = ? AND lease_token = ? AND lease_until > ?
+      WHERE cache_key = ? AND lease_token = ? AND (lease_until > ? OR ?)
     `)
       .run(
         snapshot === null ? null : now,
@@ -274,7 +307,8 @@ const finishRefresh = (
         nextAttemptAt,
         key,
         token,
-        Date.now()
+        Date.now(),
+        Number(codex)
       );
     return {
       busy: false,
@@ -284,58 +318,69 @@ const finishRefresh = (
           : readSnapshot(readRow(db, key), now, maxAge)
     };
   } catch (error) {
-    return { busy: isBusy(error), snapshot: fetched };
+    return { busy: isBusy(error), snapshot: codex ? null : fetched };
   }
 };
 
-/** @type {UsageRuntime["withUsageCache"]} */
-export const withUsageCache: UsageRuntime["withUsageCache"] = async (
-  provider,
-  credentialIdentity,
+interface ClaimOptions {
+  file: string;
+  key: string;
+  token: string;
+  maxAge: number;
+  codex: boolean;
+  options: UsageOptions;
+  deadline: number;
+  interval: number;
+}
+
+const waitForClaim = async ({
+  file,
+  key,
+  token,
+  maxAge,
+  codex,
   options,
-  fetchSnapshot
-) => {
-  if (options.cache === false || !/^[a-z0-9_-]+$/u.test(provider)) {
-    return await fetchSnapshot(options);
-  }
+  deadline,
+  interval
+}: ClaimOptions) => {
   const { onCachedUsage } = options;
-  const keepLastKnown = onCachedUsage !== undefined;
-  const maxAge = keepLastKnown ? Number.POSITIVE_INFINITY : MAX_STALE_MS;
-  const contentionWait = keepLastKnown ? CONTENTION_WAIT_MS : 0;
-  const ttl = isFiniteNumber(options.cacheTtlMs)
-    ? Math.max(0, options.cacheTtlMs)
-    : DEFAULT_USAGE_CACHE_TTL_MS;
-  const file = path.join(
-    options.cacheDir ??
-      path.join(options.home ?? homedir(), ".cache", "statusline"),
-    "usage.sqlite"
+  let cached = codex
+    ? readCommittedUsage(file, key, nowValue(options.now), maxAge)
+    : null;
+  onCachedUsage?.(key, cached);
+  const prior = await retryBusy(
+    () => {
+      const attempt = claimRefresh(
+        file,
+        key,
+        nowValue(options.now),
+        token,
+        maxAge,
+        codex
+      );
+      if (attempt.snapshot !== null) {
+        const fetchedAt = attempt.snapshot.fetchedAt ?? 0;
+        const previous = cached?.fetchedAt ?? Number.NEGATIVE_INFINITY;
+        if (codex ? fetchedAt > previous : fetchedAt !== previous) {
+          cached = attempt.snapshot;
+          onCachedUsage?.(key, cached);
+        }
+      }
+      return {
+        ...attempt,
+        busy: attempt.busy || (codex && attempt.waitingForLease)
+      };
+    },
+    deadline,
+    interval
   );
-  const key = createHash("sha256")
-    .update(JSON.stringify([provider, credentialIdentity]))
-    .digest("hex");
-  const token = randomUUID();
-  let cached: Snapshot | null = null;
-  onCachedUsage?.(key, null);
-  const prior = await retryBusy(() => {
-    const attempt = claimRefresh(
-      file,
-      key,
-      nowValue(options.now),
-      token,
-      maxAge
-    );
-    if (
-      attempt.snapshot !== null &&
-      attempt.snapshot.fetchedAt !== cached?.fetchedAt
-    ) {
-      cached = attempt.snapshot;
-      onCachedUsage?.(key, cached);
-    }
-    return attempt;
-  }, performance.now() + contentionWait);
-  if (!prior.claimed) {
-    return cached ?? undefined;
-  }
+  return { prior, cached };
+};
+
+const fetchUsage = async <T>(
+  options: UsageOptions,
+  fetchSnapshot: (options: UsageOptions) => T | Promise<T>
+) => {
   let goodResponse = false;
   let usageError = false;
   let retryAt = nowValue(options.now);
@@ -372,6 +417,51 @@ export const withUsageCache: UsageRuntime["withUsageCache"] = async (
   } catch {
     snapshot = null;
   }
+  return { snapshot, retryAt };
+};
+
+const cacheUsage = async <T>(
+  provider: string,
+  credentialIdentity: unknown,
+  options: UsageOptions,
+  fetchSnapshot: (options: UsageOptions) => T | Promise<T>,
+  codex: boolean
+) => {
+  if (options.cache === false || !/^[a-z0-9_-]+$/u.test(provider)) {
+    return await fetchSnapshot(options);
+  }
+  const { onCachedUsage } = options;
+  const keepLastKnown = onCachedUsage !== undefined;
+  const maxAge = keepLastKnown ? Number.POSITIVE_INFINITY : MAX_STALE_MS;
+  const contentionWait = keepLastKnown ? CONTENTION_WAIT_MS : 0;
+  const ttl = isFiniteNumber(options.cacheTtlMs)
+    ? Math.max(0, options.cacheTtlMs)
+    : DEFAULT_USAGE_CACHE_TTL_MS;
+  const file = path.join(
+    options.cacheDir ??
+      path.join(options.home ?? homedir(), ".cache", "statusline"),
+    "usage.sqlite"
+  );
+  const key = createHash("sha256")
+    .update(JSON.stringify([provider, credentialIdentity]))
+    .digest("hex");
+  const token = randomUUID();
+  const backgroundDeadline = performance.now() + CODEX_CONTENTION_WAIT_MS;
+  const interval = codex ? CODEX_CONTENTION_RETRY_MS : CONTENTION_RETRY_MS;
+  const { prior, cached } = await waitForClaim({
+    file,
+    key,
+    token,
+    maxAge,
+    codex,
+    options,
+    deadline: codex ? backgroundDeadline : performance.now() + contentionWait,
+    interval
+  });
+  if (!prior.claimed) {
+    return cached ?? undefined;
+  }
+  const { snapshot, retryAt } = await fetchUsage(options, fetchSnapshot);
   const fetchedAt = nowValue(options.now);
   const nextAttemptAt = Math.max(fetchedAt + ttl, retryAt);
   const result = await retryBusy(
@@ -383,9 +473,18 @@ export const withUsageCache: UsageRuntime["withUsageCache"] = async (
         fetchedAt,
         nextAttemptAt,
         snapshot,
-        maxAge
+        maxAge,
+        codex
       ),
-    performance.now() + contentionWait
+    codex ? backgroundDeadline : performance.now() + contentionWait,
+    interval
   );
   return result.snapshot ?? cached ?? undefined;
 };
+
+export const withUsageCache: UsageRuntime["withUsageCache"] = async (...args) =>
+  await cacheUsage(...args, false);
+
+export const withCodexUsageCache: UsageRuntime["withUsageCache"] = async (
+  ...args
+) => await cacheUsage(...args, true);

@@ -3,6 +3,7 @@
   "type": "module",
   "scripts": {
     "check": "run-p --continue-on-error check:*",
+    "check:codex-statusline": "node --test tests/codex-statusline.test.ts",
     "check:markdownlint-cli2": "markdownlint-cli2",
     "check:ultracite": "ultracite check",
     "fix": "run-p fix:*",
