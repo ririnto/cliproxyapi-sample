@@ -7,7 +7,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync
+  readdirSync,
+  rmSync,
+  writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -17,9 +19,12 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import { recoverRollbackUsage } from "../.claude/statusline/rollback-recovery.ts";
+
 const entry = new URL("../.codex/statusline.ts", import.meta.url);
 const modules = new URL("../.codex/statusline/", import.meta.url);
 const provider = new URL("fixtures/statusline-provider.ts", import.meta.url);
+const locker = new URL("fixtures/statusline-rollback-lock.ts", import.meta.url);
 const uri = "ui://my-statusline/footer";
 const stateKey = "com.openai/codex-statusline-state";
 
@@ -52,6 +57,7 @@ const fixture = () => {
         env: {
           HOME: home,
           USERPROFILE: home,
+          TMPDIR: home,
           PATH: home,
           MINIMAX_API_KEY: scenario.identity ?? "fixture-account",
           FIXTURE_LOG: log,
@@ -150,7 +156,11 @@ const fixture = () => {
     assert.ok(!events().includes("unexpected request"));
     rmSync(home, { force: true, recursive: true });
   };
-  return { read, fetches, database, cleanup };
+  const scratch = () =>
+    readdirSync(home).filter((name) =>
+      name.startsWith("codex-usage-recovery-")
+    );
+  return { read, fetches, database, cleanup, scratch, home };
 };
 
 const until = async (check: () => boolean, remaining = 100) => {
@@ -159,6 +169,53 @@ const until = async (check: () => boolean, remaining = 100) => {
     await delay(50);
     await until(check, remaining - 1);
   }
+};
+
+const withRollbackLock = async (
+  database: string,
+  mode: "spill" | "empty",
+  verification: () => Promise<void>
+) => {
+  const holder = spawn(
+    process.execPath,
+    [fileURLToPath(locker), database, mode],
+    {
+      stdio: ["pipe", "pipe", "inherit"]
+    }
+  );
+  const closed: Promise<unknown[]> = once(holder, "close");
+  const output = createInterface({ input: holder.stdout });
+  const timeout = setTimeout(() => {
+    holder.kill();
+  }, 15_000);
+  try {
+    const locked: unknown[] = await once(output, "line", {
+      signal: AbortSignal.timeout(3000)
+    });
+    assert.deepEqual(locked, ["locked"]);
+    await verification();
+  } finally {
+    holder.stdin.end();
+    output.close();
+    const [code] = await closed;
+    clearTimeout(timeout);
+    assert.equal(code, 0);
+  }
+};
+
+const sqliteBusy = (database: string) => {
+  using reader = new DatabaseSync(database, { readOnly: true, timeout: 0 });
+  assert.throws(() => reader.prepare("SELECT 1 FROM usage").get(), {
+    errcode: 5
+  });
+};
+
+const copyLegacyDatabase = (database: string, destination: string) => {
+  mkdirSync(path.dirname(destination), { recursive: true });
+  using source = new DatabaseSync(database);
+  const checkpoint = source.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+  assert.equal(checkpoint?.busy, 0);
+  cpSync(database, destination);
 };
 
 const hasUsage = (database: string, used: number) => {
@@ -309,81 +366,79 @@ void test("a restarted MCP server renders saved usage during a rollback-journal 
   assert.doesNotMatch(refreshed.text, /cached| UTC/u);
 });
 
-void test("a rollback-journal cache becomes usable under an exclusive lock after WAL migration", async (t) => {
+void test("a private journal copy recovers committed usage after rollback pages spill", async (t) => {
   const source = fixture();
   const run = fixture();
   t.after(source.cleanup);
   t.after(run.cleanup);
   await source.read({ age: 31 * 60_000, used: 20 });
   await until(() => hasUsage(source.database, 20));
-  mkdirSync(path.dirname(run.database), { recursive: true });
-  {
-    using original = new DatabaseSync(source.database);
-    const checkpoint = original
-      .prepare("PRAGMA wal_checkpoint(TRUNCATE)")
-      .get();
-    assert.equal(checkpoint?.busy, 0);
-  }
-  cpSync(source.database, run.database);
-  {
-    using lock = new DatabaseSync(run.database);
-    lock.exec("PRAGMA journal_mode = DELETE");
+  const stamp = dateLabel(source.database);
+  copyLegacyDatabase(source.database, run.database);
+  await withRollbackLock(run.database, "spill", async () => {
+    const journal = `${run.database}-journal`;
+    const mainBytes = readFileSync(run.database);
+    const journalBytes = readFileSync(journal);
+    assert.ok(mainBytes.includes(Buffer.from('"used":90')));
+    sqliteBusy(run.database);
+    const mainOnly = path.join(run.home, "control.sqlite");
+    cpSync(run.database, mainOnly);
+    {
+      using directCopy = new DatabaseSync(mainOnly, { readOnly: true });
+      const row = directCopy.prepare("SELECT snapshot FROM usage").get();
+      assert.match(String(row?.snapshot), /"used":90/u);
+    }
+    const damaged = path.join(run.home, "damaged.sqlite");
+    cpSync(run.database, damaged);
+    const invalidJournal = Buffer.from(journalBytes);
+    invalidJournal.writeUInt32BE(1, 12);
+    writeFileSync(`${damaged}-journal`, invalidJournal, { mode: 0o600 });
     assert.equal(
-      lock.prepare("PRAGMA journal_mode").get()?.journal_mode,
-      "delete"
+      recoverRollbackUsage(damaged, () => "unexpected recovery"),
+      null
     );
-    lock
-      .prepare("UPDATE usage SET next_attempt_at = ?")
-      .run(Date.now() + 30_000);
-    lock.exec("BEGIN EXCLUSIVE");
-    using unreadable = new DatabaseSync(run.database, {
-      readOnly: true,
-      timeout: 0
-    });
-    assert.throws(() => unreadable.prepare("SELECT 1 FROM usage").get(), {
-      errcode: 5
-    });
-    const beforeMigration = await run.read({ used: 60 });
+    const recovered = await run.read({ used: 60 });
     t.diagnostic(
-      `Rollback lock with only SQLite storage: ${beforeMigration.elapsed.toFixed(1)} ms`
+      `Spilled rollback journal recovery: ${recovered.elapsed.toFixed(1)} ms`
     );
-    assert.ok(beforeMigration.elapsed < 1000, `${beforeMigration.elapsed} ms`);
-    assert.doesNotMatch(beforeMigration.text, /MiniMax|cached/u);
-    lock.exec("ROLLBACK");
-  }
-  const migrated = await run.read({ used: 60 });
-  assert.match(migrated.text, /20\/100/u);
-  const stamp = dateLabel(run.database);
-  {
-    using lock = new DatabaseSync(run.database);
-    assert.equal(
-      lock.prepare("PRAGMA journal_mode").get()?.journal_mode,
-      "wal"
-    );
-    lock.exec("BEGIN EXCLUSIVE");
-    const afterMigration = await run.read({ used: 60 });
-    assert.ok(afterMigration.elapsed < 1000, `${afterMigration.elapsed} ms`);
-    assert.match(afterMigration.text, /20\/100/u);
-    assert.ok(
-      afterMigration.text.includes(`cached ${stamp}`),
-      afterMigration.text
-    );
-    lock.exec("ROLLBACK");
-  }
-  {
-    using lock = new DatabaseSync(run.database);
-    lock.exec("PRAGMA journal_mode = DELETE");
-    assert.equal(
-      lock.prepare("PRAGMA journal_mode").get()?.journal_mode,
-      "delete"
-    );
-    lock.exec("BEGIN EXCLUSIVE");
-    const warmed = await run.read({ used: 60 });
-    assert.ok(warmed.elapsed < 1000, `${warmed.elapsed} ms`);
-    assert.match(warmed.text, /20\/100/u);
-    assert.ok(warmed.text.includes(`cached ${stamp}`), warmed.text);
-    lock.exec("ROLLBACK");
-  }
-  await delay(350);
-  assert.equal(run.fetches(), 0);
+    assert.ok(recovered.elapsed < 1000, `${recovered.elapsed} ms`);
+    assert.match(recovered.text, /20\/100/u);
+    assert.doesNotMatch(recovered.text, /90\/100/u);
+    assert.ok(recovered.text.includes(`cached ${stamp}`), recovered.text);
+    assert.deepEqual(run.scratch(), []);
+    assert.ok(mainBytes.equals(readFileSync(run.database)));
+    assert.ok(journalBytes.equals(readFileSync(journal)));
+    sqliteBusy(run.database);
+    assert.equal(run.fetches(), 0);
+  });
+  await until(() => hasUsage(run.database, 60));
+  const refreshed = await run.read({ used: 61 });
+  assert.match(refreshed.text, /60\/100/u);
+  assert.doesNotMatch(refreshed.text, /90\/100|cached| UTC/u);
+  using db = new DatabaseSync(run.database);
+  assert.equal(db.prepare("PRAGMA journal_mode").get()?.journal_mode, "wal");
+});
+
+void test("a locked legacy database without its matching journal uses the basic footer", async (t) => {
+  const source = fixture();
+  const run = fixture();
+  t.after(source.cleanup);
+  t.after(run.cleanup);
+  await source.read({ age: 31 * 60_000, used: 20 });
+  await until(() => hasUsage(source.database, 20));
+  copyLegacyDatabase(source.database, run.database);
+  await withRollbackLock(run.database, "empty", async () => {
+    const mainBytes = readFileSync(run.database);
+    assert.ok(!existsSync(`${run.database}-journal`));
+    sqliteBusy(run.database);
+    const response = await run.read({ used: 60 });
+    t.diagnostic(`Missing rollback journal: ${response.elapsed.toFixed(1)} ms`);
+    assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
+    assert.doesNotMatch(response.text, /MiniMax|cached/u);
+    assert.deepEqual(run.scratch(), []);
+    assert.ok(mainBytes.equals(readFileSync(run.database)));
+    assert.ok(!existsSync(`${run.database}-journal`));
+    assert.equal(run.fetches(), 0);
+  });
+  await until(() => hasUsage(run.database, 60));
 });
