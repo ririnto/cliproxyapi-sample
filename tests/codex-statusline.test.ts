@@ -165,7 +165,19 @@ const until = async (check: () => boolean, remaining = 100) => {
 };
 
 const hasUsage = (database: string, used: number) => {
+  if (!existsSync(database)) {
+    return false;
+  }
   using db = new DatabaseSync(database, { readOnly: true, timeout: 100 });
+  if (
+    !db
+      .prepare(
+        "SELECT 1 FROM sqlite_schema WHERE name = 'usage' AND type = 'table'"
+      )
+      .get()
+  ) {
+    return false;
+  }
   return Boolean(
     db
       .prepare("SELECT 1 FROM usage WHERE snapshot LIKE ? AND lease_until = 0")
@@ -268,10 +280,14 @@ void test("a rollback-journal cache becomes usable under an exclusive lock after
   t.after(source.cleanup);
   t.after(run.cleanup);
   await source.read({ age: 31 * 60_000, used: 20 });
+  await until(() => hasUsage(source.database, 20));
   mkdirSync(path.dirname(run.database), { recursive: true });
   {
     using original = new DatabaseSync(source.database);
-    original.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    const checkpoint = original
+      .prepare("PRAGMA wal_checkpoint(TRUNCATE)")
+      .get();
+    assert.equal(checkpoint?.busy, 0);
   }
   cpSync(source.database, run.database);
   {
