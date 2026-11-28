@@ -124,28 +124,36 @@ const readSegment = (
   const recordSize = pageSize + 8;
   const first = start + sectorSize;
   const end = first + count * recordSize;
+  let result: number;
   if (count <= 0 || count > pageCount || end > journal.length) {
-    return -1;
-  }
-  const nonce = journal.readUInt32BE(start + 12);
-  for (let offset = first; offset < end; offset += recordSize) {
-    const index = journal.readUInt32BE(offset);
-    const page = journal.subarray(offset + 4, offset + 4 + pageSize);
-    if (
-      index === 0 ||
-      index > pageCount ||
-      pages.has(index) ||
-      !validChecksum(page, nonce, journal.readUInt32BE(offset + recordSize - 4))
-    ) {
-      return -1;
+    result = -1;
+  } else {
+    const nonce = journal.readUInt32BE(start + 12);
+    let offset = first;
+    for (; offset < end; offset += recordSize) {
+      const index = journal.readUInt32BE(offset);
+      const page = journal.subarray(offset + 4, offset + 4 + pageSize);
+      if (
+        index === 0 ||
+        index > pageCount ||
+        pages.has(index) ||
+        !validChecksum(
+          page,
+          nonce,
+          journal.readUInt32BE(offset + recordSize - 4)
+        )
+      ) {
+        break;
+      }
+      // SQLite skips an unfinished segment. Its pages must still match the main file.
+      if (pending && !page.equals(originalPage(layout, index))) {
+        break;
+      }
+      pages.set(index, page);
     }
-    // SQLite skips an unfinished segment. Its pages must still match the main file.
-    if (pending && !page.equals(originalPage(layout, index))) {
-      return -1;
-    }
-    pages.set(index, page);
+    result = offset < end ? -1 : end;
   }
-  return end;
+  return result;
 };
 
 const readLayout = (
@@ -153,6 +161,7 @@ const readLayout = (
   journal: Buffer
 ): JournalLayout | null => {
   const pageSize = sqlitePageSize(database);
+  let layout: JournalLayout | null;
   if (
     !pageSizes.has(pageSize) ||
     database.length % pageSize !== 0 ||
@@ -160,25 +169,25 @@ const readLayout = (
     !journal.subarray(0, 8).equals(journalMagic) ||
     journal.subarray(-8).equals(journalMagic)
   ) {
-    return null;
+    layout = null;
+  } else {
+    const sectorSize = journal.readUInt32BE(20);
+    const pageCount = journal.readUInt32BE(16);
+    layout =
+      !pageSizes.has(sectorSize) ||
+      pageCount === 0 ||
+      pageCount * pageSize > database.length
+        ? null
+        : {
+            database,
+            journal,
+            pageSize,
+            pageCount,
+            sectorSize,
+            pages: new Map()
+          };
   }
-  const sectorSize = journal.readUInt32BE(20);
-  const pageCount = journal.readUInt32BE(16);
-  if (
-    !pageSizes.has(sectorSize) ||
-    pageCount === 0 ||
-    pageCount * pageSize > database.length
-  ) {
-    return null;
-  }
-  return {
-    database,
-    journal,
-    pageSize,
-    pageCount,
-    sectorSize,
-    pages: new Map()
-  };
+  return layout;
 };
 
 const parseJournal = (database: Buffer, journal: Buffer, deadline: number) => {
@@ -258,20 +267,26 @@ const checksumMatches = (
   bytes.readUInt32BE(offset + 4) === second;
 
 const walHeader = (wal: Buffer, pageSize: number) => {
+  let header: { bigEndian: boolean; checksum: WalChecksum } | null;
   if (wal.length < 32 || !pageSizes.has(pageSize)) {
-    return null;
+    header = null;
+  } else {
+    const magic = wal.subarray(0, 4);
+    const bigEndian = magic.equals(walBigEndianMagic);
+    if (
+      (!bigEndian && !magic.equals(walLittleEndianMagic)) ||
+      wal.readUInt32BE(4) !== 3_007_000 ||
+      wal.readUInt32BE(8) !== pageSize
+    ) {
+      header = null;
+    } else {
+      const checksum = walChecksum(wal, 0, 24, bigEndian, [0, 0]);
+      header = checksumMatches(wal, 24, checksum)
+        ? { bigEndian, checksum }
+        : null;
+    }
   }
-  const magic = wal.subarray(0, 4);
-  const bigEndian = magic.equals(walBigEndianMagic);
-  if (
-    (!bigEndian && !magic.equals(walLittleEndianMagic)) ||
-    wal.readUInt32BE(4) !== 3_007_000 ||
-    wal.readUInt32BE(8) !== pageSize
-  ) {
-    return null;
-  }
-  const checksum = walChecksum(wal, 0, 24, bigEndian, [0, 0]);
-  return checksumMatches(wal, 24, checksum) ? { bigEndian, checksum } : null;
+  return header;
 };
 
 const committedWal = (wal: Buffer, pageSize: number, deadline: number) => {
@@ -324,24 +339,29 @@ const recoveryPlan = (
   companion: Buffer,
   deadline: number
 ): RecoveryPlan | null => {
+  let plan: RecoveryPlan | null;
   if (database[18] === 2) {
     const wal = committedWal(companion, sqlitePageSize(database), deadline);
-    return wal === null
-      ? null
-      : {
-          companion: { suffix: "-wal", bytes: wal.bytes },
-          frames: wal.frames,
-          verify: (restored) => restored.length === wal.size
-        };
+    plan =
+      wal === null
+        ? null
+        : {
+            companion: { suffix: "-wal", bytes: wal.bytes },
+            frames: wal.frames,
+            verify: (restored) => restored.length === wal.size
+          };
+  } else {
+    const journal = parseJournal(database, companion, deadline);
+    plan =
+      journal === null
+        ? null
+        : {
+            companion: { suffix: "-journal", bytes: companion },
+            frames: null,
+            verify: (restored) => verifiedRollback(journal, restored)
+          };
   }
-  const journal = parseJournal(database, companion, deadline);
-  return journal === null
-    ? null
-    : {
-        companion: { suffix: "-journal", bytes: companion },
-        frames: null,
-        verify: (restored) => verifiedRollback(journal, restored)
-      };
+  return plan;
 };
 
 const captureRecovery = (file: string, deadline: number) => {
@@ -349,6 +369,11 @@ const captureRecovery = (file: string, deadline: number) => {
   const parentStat = statSync(parent, { bigint: true });
   const noCompanions = companionsAbsent(file);
   const database = readStableFile(file);
+  let capture: {
+    database: FileCapture;
+    plan: RecoveryPlan;
+    unchanged: () => boolean;
+  } | null;
   if (database !== null && pageSizes.has(sqlitePageSize(database.bytes))) {
     const wal = database.bytes[18] === 2;
     const companionFile = `${file}${wal ? "-wal" : "-journal"}`;
@@ -378,12 +403,14 @@ const captureRecovery = (file: string, deadline: number) => {
               verify: (restored) => database.bytes.equals(restored)
             }
           : recoveryPlan(database.bytes, companion.bytes, deadline);
-      if (plan !== null) {
-        return { database, plan, unchanged };
-      }
+      capture = plan === null ? null : { database, plan, unchanged };
+    } else {
+      capture = null;
     }
+  } else {
+    capture = null;
   }
-  return null;
+  return capture;
 };
 
 const restoreCopy = (copy: string, frames: number | null) => {
