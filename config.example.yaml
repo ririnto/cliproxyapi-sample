@@ -1576,7 +1576,9 @@ plugins:
       config2: "string"
       config3: 3
       mode: "safe" # enum example: safe, fast
-      config-list: ["a", "b"]
+      config-list:
+        - "a"
+        - "b"
       config-object:
         mode: "safe"
 
