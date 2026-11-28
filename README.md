@@ -266,4 +266,4 @@ pnpm pre-push
 ```
 
 `pnpm pre-push`는 Markdownlint CLI2와 Ultracite를 실행한다.
-[CI](.github/workflows/checks.yaml)는 잠금 파일대로 의존성을 설치하고 같은 lint 검사를 실행한다.
+[CI](.github/workflows/checks.yml)는 잠금 파일대로 의존성을 설치하고 같은 lint 검사를 실행한다.
