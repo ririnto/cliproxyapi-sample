@@ -223,11 +223,11 @@ Codex CLI를 재시작한다.
 
 | 바꿀 항목 | 수정할 파일 | 다시 생성 |
 | --- | --- | --- |
-| Codex에서 표시하는 모델 | [Codex override](.codex/model_catalog.override.yaml) | `pnpm run generate:model-catalog` |
-| 프록시 라우트, 모델 및 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm run generate:config` |
-| 프록시 공통 설정과 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm run generate:config` |
+| Codex에서 표시하는 모델 | [Codex override](.codex/model_catalog.override.yaml) | `pnpm generate:model-catalog` |
+| 프록시 라우트, 모델 및 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:config` |
+| 프록시 공통 설정과 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:config` |
 
-`pnpm run generate`는 두 설정과 pstack 에이전트 파일을 모두 갱신한다.
+`pnpm generate`는 두 설정과 pstack 에이전트 파일을 모두 갱신한다.
 각 생성기는 공식 Codex 카탈로그를 직접 읽으며 다른 생성기의 결과를 읽지 않는다.
 프록시 생성기는 [CLIProxyAPI의 main 샘플](https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml)에 로컬 설정을 적용한다.
 
@@ -249,7 +249,7 @@ Codex CLI를 재시작한다.
 | `anchor` | 일치시킬 업스트림 텍스트 블록 |
 | `comment: true` | 원래 내용을 주석으로 남기고 아래에 새 값 추가 |
 
-`pnpm run generate:agents`는 [upstream pstack 에이전트](https://github.com/cursor/plugins/tree/main/pstack/agents)의 Markdown을 가져와 `.codex/agents/`의 `poteto-agent.toml`과 `comment-sicko.toml`을 갱신한다.
+`pnpm generate:agents`는 [upstream pstack 에이전트](https://github.com/cursor/plugins/tree/main/pstack/agents)의 Markdown을 가져와 `.codex/agents/`의 `poteto-agent.toml`과 `comment-sicko.toml`을 갱신한다.
 갱신한 TOML을 사용자 설정으로 적용하려면 `${CODEX_HOME:-$HOME/.codex}/agents/`에 복사한다.
 
 기여 시 [공통 개발 지침](.agents/engineering.md)을 참고한다.
@@ -257,8 +257,8 @@ Codex CLI를 재시작한다.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm run pre-push
+pnpm pre-push
 ```
 
-`pnpm run pre-push`는 Markdownlint CLI2와 Ultracite를 실행한다.
+`pnpm pre-push`는 Markdownlint CLI2와 Ultracite를 실행한다.
 [CI](.github/workflows/checks.yaml)는 잠금 파일대로 의존성을 설치하고 같은 lint 검사를 실행한다.

@@ -13,8 +13,8 @@
     "generate:agents": "node scripts/generate-agents.mts",
     "generate:config": "node cliproxyapi/generate-config.ts",
     "generate:model-catalog": "node scripts/update-model-catalog.ts",
-    "pre-commit": "pnpm run check",
-    "pre-push": "pnpm run check",
+    "pre-commit": "pnpm check",
+    "pre-push": "pnpm check",
     "prepare": "husky"
   },
   "devDependencies": {
