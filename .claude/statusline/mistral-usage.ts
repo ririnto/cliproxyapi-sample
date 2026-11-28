@@ -1,5 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 
+import type { Snapshot, UsageOptions, UsageRuntime } from "./types.ts";
+
 const BUDGET_URL = "https://api.mistral.ai/v1/billing/budget";
 
 /**
@@ -147,14 +149,14 @@ const fetchUsageUncached = async (
 };
 
 /**
- * @param {import("./types.ts").UsageOptions} options Lookup options.
- * @param {Pick<import("./types.ts").UsageRuntime, "withUsageCache">} runtime Host-provided usage helpers.
- * @returns {Promise<import("./types.ts").Snapshot | null | undefined> | undefined} Usage when a credential is available.
+ * @param {UsageOptions} options Lookup options.
+ * @param {Pick<UsageRuntime, "withUsageCache">} runtime Host-provided usage helpers.
+ * @returns {Promise<Snapshot | null | undefined> | undefined} Usage when a credential is available.
  */
 export const fetchUsage = (
-  options: import("./types.ts").UsageOptions,
-  { withUsageCache }: Pick<import("./types.ts").UsageRuntime, "withUsageCache">
-): Promise<import("./types.ts").Snapshot | null | undefined> | undefined => {
+  options: UsageOptions,
+  { withUsageCache }: Pick<UsageRuntime, "withUsageCache">
+): Promise<Snapshot | null | undefined> | undefined => {
   const credential =
     typeof options.credential === "string" ? options.credential : "";
   return credential

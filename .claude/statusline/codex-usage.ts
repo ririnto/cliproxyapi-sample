@@ -300,12 +300,12 @@ const preserveNativeQuotaDeduplication = (snapshot: Snapshot): Snapshot => {
 /**
  * @param {UsageOptions} options Lookup options.
  * @param {UsageRuntime} runtime Host-provided usage helpers.
- * @returns {Promise<Snapshot | undefined>} Usage snapshot.
+ * @returns {Promise<Snapshot | null>} Usage snapshot.
  */
 export const fetchUsage = async (
   options: UsageOptions,
   { withUsageCache, requestJson }: UsageRuntime
-): Promise<Snapshot | undefined> => {
+): Promise<Snapshot | null> => {
   const auth = await chatgptAuth(options);
   const explicit =
     typeof options.credential === "string" && options.credential !== ""
@@ -315,7 +315,7 @@ export const fetchUsage = async (
     ? { accountId: auth.accountId, token: explicit }
     : (auth.codex ?? auth.openCode);
   if (selected === undefined || selected.token === "") {
-    return undefined;
+    return null;
   }
   const { onCachedUsage } = options;
   const snapshot = await withUsageCache(
@@ -336,6 +336,6 @@ export const fetchUsage = async (
       await usageSnapshot(selected, fetchOptions, requestJson)
   );
   return snapshot === null || snapshot === undefined
-    ? undefined
+    ? null
     : preserveNativeQuotaDeduplication(snapshot);
 };

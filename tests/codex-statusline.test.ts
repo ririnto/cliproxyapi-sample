@@ -19,8 +19,6 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { recoverRollbackUsage } from "../.claude/statusline/rollback-recovery.ts";
-
 const entry = new URL("../.codex/statusline.ts", import.meta.url);
 const modules = new URL("../.codex/statusline/", import.meta.url);
 const provider = new URL("fixtures/statusline-provider.ts", import.meta.url);
@@ -35,6 +33,7 @@ interface Scenario {
   age?: number;
   delay?: number;
   identity?: string;
+  scratchFailure?: boolean;
   used: number;
 }
 
@@ -63,7 +62,8 @@ const fixture = () => {
           FIXTURE_LOG: log,
           FIXTURE_AGE: String(scenario.age ?? 0),
           FIXTURE_DELAY: String(scenario.delay ?? 0),
-          FIXTURE_USED: String(scenario.used)
+          FIXTURE_USED: String(scenario.used),
+          FIXTURE_SCRATCH_FAILURE: scenario.scratchFailure === true ? "1" : "0"
         },
         stdio: ["pipe", "pipe", "inherit"]
       }
@@ -160,7 +160,7 @@ const fixture = () => {
     readdirSync(home).filter((name) =>
       name.startsWith("codex-usage-recovery-")
     );
-  return { read, fetches, database, cleanup, scratch, home };
+  return { read, fetches, database, cleanup, scratch, home, events };
 };
 
 const until = async (check: () => boolean, remaining = 100) => {
@@ -173,7 +173,7 @@ const until = async (check: () => boolean, remaining = 100) => {
 
 const withRollbackLock = async (
   database: string,
-  mode: "spill" | "empty",
+  mode: "spill" | "empty" | "wal" | "corrupt",
   verification: () => Promise<void>
 ) => {
   const holder = spawn(
@@ -208,6 +208,32 @@ const sqliteBusy = (database: string) => {
   assert.throws(() => reader.prepare("SELECT 1 FROM usage").get(), {
     errcode: 5
   });
+};
+
+const assertAllJournalPagesDiffer = (database: Buffer, journal: Buffer) => {
+  const sector = journal.readUInt32BE(20);
+  const size = journal.readUInt32BE(24);
+  const stride = size + 8;
+  let start = 0;
+  let total = 0;
+  while (start + sector <= journal.length) {
+    const count = journal.readUInt32BE(start + 8);
+    for (let index = 0; index < count; index += 1) {
+      const record = start + sector + index * stride;
+      const number = journal.readUInt32BE(record);
+      assert.notEqual(number, 1);
+      const before = journal.subarray(record + 4, record + 4 + size);
+      const current = database.subarray((number - 1) * size, number * size);
+      assert.ok(!before.equals(current));
+      total += 1;
+    }
+    if (count === 0) {
+      assert.equal(start + sector, journal.length);
+      break;
+    }
+    start = Math.ceil((start + sector + count * stride) / sector) * sector;
+  }
+  assert.ok(total > 1);
 };
 
 const copyLegacyDatabase = (database: string, destination: string) => {
@@ -336,14 +362,9 @@ void test("a restarted MCP server renders saved usage during a rollback-journal 
   await run.read({ age: 31 * 60_000, used: 20 });
   await until(() => hasUsage(run.database, 20));
   const stamp = dateLabel(run.database);
-  {
-    using lock = new DatabaseSync(run.database);
-    lock.exec("PRAGMA journal_mode = DELETE");
-    assert.equal(
-      lock.prepare("PRAGMA journal_mode").get()?.journal_mode,
-      "delete"
-    );
-    lock.exec("BEGIN EXCLUSIVE");
+  await withRollbackLock(run.database, "empty", async () => {
+    sqliteBusy(run.database);
+    assert.ok(!existsSync(`${run.database}-journal`));
     const cached = await run.read({ used: 60 });
     t.diagnostic(
       `Rollback lock with saved usage: ${cached.elapsed.toFixed(1)} ms`
@@ -358,8 +379,7 @@ void test("a restarted MCP server renders saved usage during a rollback-journal 
     assert.doesNotMatch(otherAccount.text, /MiniMax|cached/u);
     await delay(4200);
     assert.equal(run.fetches(), 1);
-    lock.exec("ROLLBACK");
-  }
+  });
   await until(() => hasUsage(run.database, 60));
   const refreshed = await run.read({ used: 61 });
   assert.match(refreshed.text, /60\/100/u);
@@ -380,6 +400,7 @@ void test("a private journal copy recovers committed usage after rollback pages 
     const mainBytes = readFileSync(run.database);
     const journalBytes = readFileSync(journal);
     assert.ok(mainBytes.includes(Buffer.from('"used":90')));
+    assertAllJournalPagesDiffer(mainBytes, journalBytes);
     sqliteBusy(run.database);
     const mainOnly = path.join(run.home, "control.sqlite");
     cpSync(run.database, mainOnly);
@@ -388,15 +409,6 @@ void test("a private journal copy recovers committed usage after rollback pages 
       const row = directCopy.prepare("SELECT snapshot FROM usage").get();
       assert.match(String(row?.snapshot), /"used":90/u);
     }
-    const damaged = path.join(run.home, "damaged.sqlite");
-    cpSync(run.database, damaged);
-    const invalidJournal = Buffer.from(journalBytes);
-    invalidJournal.writeUInt32BE(1, 12);
-    writeFileSync(`${damaged}-journal`, invalidJournal, { mode: 0o600 });
-    assert.equal(
-      recoverRollbackUsage(damaged, () => "unexpected recovery"),
-      null
-    );
     const recovered = await run.read({ used: 60 });
     t.diagnostic(
       `Spilled rollback journal recovery: ${recovered.elapsed.toFixed(1)} ms`
@@ -405,6 +417,10 @@ void test("a private journal copy recovers committed usage after rollback pages 
     assert.match(recovered.text, /20\/100/u);
     assert.doesNotMatch(recovered.text, /90\/100/u);
     assert.ok(recovered.text.includes(`cached ${stamp}`), recovered.text);
+    assert.deepEqual(run.scratch(), []);
+    const failed = await run.read({ used: 60, scratchFailure: true });
+    assert.doesNotMatch(failed.text, /MiniMax|cached/u);
+    assert.ok(run.events().includes("scratch-write-failure"));
     assert.deepEqual(run.scratch(), []);
     assert.ok(mainBytes.equals(readFileSync(run.database)));
     assert.ok(journalBytes.equals(readFileSync(journal)));
@@ -441,4 +457,91 @@ void test("a locked legacy database without its matching journal uses the basic 
     assert.equal(run.fetches(), 0);
   });
   await until(() => hasUsage(run.database, 60));
+});
+
+void test("a corrupt rollback journal cannot expose spilled usage", async (t) => {
+  const source = fixture();
+  const run = fixture();
+  t.after(source.cleanup);
+  t.after(run.cleanup);
+  await source.read({ age: 31 * 60_000, used: 20 });
+  await until(() => hasUsage(source.database, 20));
+  copyLegacyDatabase(source.database, run.database);
+  await withRollbackLock(run.database, "corrupt", async () => {
+    const journal = `${run.database}-journal`;
+    const before = readFileSync(run.database);
+    const companion = readFileSync(journal);
+    assert.ok(before.includes(Buffer.from('"used":90')));
+    sqliteBusy(run.database);
+    const response = await run.read({ used: 60 });
+    assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
+    assert.doesNotMatch(response.text, /MiniMax|cached/u);
+    assert.deepEqual(run.scratch(), []);
+    assert.ok(before.equals(readFileSync(run.database)));
+    assert.ok(companion.equals(readFileSync(journal)));
+    sqliteBusy(run.database);
+  });
+  await until(() => hasUsage(run.database, 60));
+});
+
+void test("a first read under a busy WAL lock serves the last commit and skips uncommitted frames", async (t) => {
+  const source = fixture();
+  const run = fixture();
+  t.after(source.cleanup);
+  t.after(run.cleanup);
+  await source.read({ age: 31 * 60_000, used: 20 });
+  await until(() => hasUsage(source.database, 20));
+  copyLegacyDatabase(source.database, run.database);
+  await withRollbackLock(run.database, "wal", async () => {
+    const wal = `${run.database}-wal`;
+    const before = readFileSync(run.database);
+    const companion = readFileSync(wal);
+    assert.ok(before.includes(Buffer.from('"used":20')));
+    assert.ok(companion.includes(Buffer.from('"used":40')));
+    assert.ok(companion.includes(Buffer.from('"used":90')));
+    assert.ok(
+      !existsSync(
+        path.join(path.dirname(run.database), "usage-fallback.sqlite")
+      )
+    );
+    sqliteBusy(run.database);
+    const response = await run.read({ used: 60 });
+    t.diagnostic(`Busy WAL recovery: ${response.elapsed.toFixed(1)} ms`);
+    assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
+    assert.match(response.text, /40\/100/u);
+    assert.doesNotMatch(response.text, /20\/100|90\/100/u);
+    const other = await run.read({
+      identity: "fixture-other-account",
+      used: 61
+    });
+    assert.doesNotMatch(other.text, /MiniMax|cached/u);
+    assert.deepEqual(run.scratch(), []);
+    assert.ok(before.equals(readFileSync(run.database)));
+    assert.ok(companion.equals(readFileSync(wal)));
+    sqliteBusy(run.database);
+  });
+  await until(() => hasUsage(run.database, 60));
+});
+
+void test("a non-busy SQLite read error uses a saved row for the same credential", async (t) => {
+  const run = fixture();
+  t.after(run.cleanup);
+  await run.read({ age: 31 * 60_000, used: 20 });
+  await until(() => hasUsage(run.database, 20));
+  // Corrupt only this disposable primary file after its saved row is available.
+  writeFileSync(run.database, "invalid SQLite file");
+  {
+    using reader = new DatabaseSync(run.database, {
+      readOnly: true,
+      timeout: 0
+    });
+    assert.throws(() => reader.prepare("SELECT 1 FROM usage").get(), {
+      errcode: 26
+    });
+  }
+  const saved = await run.read({ used: 60 });
+  assert.match(saved.text, /20\/100/u);
+  const other = await run.read({ identity: "fixture-other-account", used: 60 });
+  assert.doesNotMatch(other.text, /MiniMax|cached/u);
+  assert.equal(run.fetches(), 1);
 });

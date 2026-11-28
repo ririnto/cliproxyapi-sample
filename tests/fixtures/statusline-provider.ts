@@ -1,4 +1,6 @@
-import { appendFileSync } from "node:fs";
+import fs, { appendFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const log = process.env.FIXTURE_LOG ?? "";
@@ -8,6 +10,24 @@ if (process.argv[2] === "--refresh-usage") {
     appendFileSync(log, `exit ${process.pid}\n`);
   });
   appendFileSync(log, `worker ${process.pid}\n`);
+  if (process.env.FIXTURE_SCRATCH_FAILURE === "1") {
+    const { writeFileSync } = fs;
+    fs.writeFileSync = (...args) => {
+      const [file] = args;
+      if (typeof file === "string") {
+        const directory = path.dirname(file);
+        if (
+          path.basename(directory).startsWith("codex-usage-recovery-") &&
+          fs.existsSync(directory)
+        ) {
+          appendFileSync(log, "scratch-write-failure\n");
+          throw new Error("Synthetic scratch write failure");
+        }
+      }
+      writeFileSync(...args);
+    };
+    syncBuiltinESMExports();
+  }
 }
 
 const { now } = Date;

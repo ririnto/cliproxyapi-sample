@@ -5,7 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { recoverRollbackUsage } from "./rollback-recovery.ts";
+import { recoverLockedUsage } from "./rollback-recovery.ts";
 import type { Metric, Snapshot, UsageOptions, UsageRuntime } from "./types.ts";
 
 /**
@@ -267,12 +267,12 @@ const readCommittedUsage = (
     return snapshot;
   } catch (error) {
     if (sqliteErrorCode(error) === 5) {
-      const recovered = recoverRollbackUsage(file, (db) =>
+      const recovered = recoverLockedUsage(file, (db) =>
         readSnapshot(readRow(db, key), now, maxAge)
       );
       return recovered ?? readFallbackUsage(file, key, now, maxAge);
     }
-    return isBusy(error) ? readFallbackUsage(file, key, now, maxAge) : null;
+    return readFallbackUsage(file, key, now, maxAge);
   }
 };
 
