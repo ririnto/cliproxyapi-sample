@@ -6,12 +6,22 @@ import { DatabaseSync } from "node:sqlite";
 const [file, mode] = process.argv.slice(2);
 assert.ok(file);
 using db = new DatabaseSync(file);
-const wal = mode === "wal" || mode === "wal-partial" || mode === "wal-corrupt";
+const emptyWal = mode === "wal-empty";
+const wal =
+  emptyWal ||
+  mode === "wal" ||
+  mode === "wal-partial" ||
+  mode === "wal-corrupt";
 const dirty = mode !== "empty";
 const journalMode = wal ? "wal" : "delete";
 const synchronous = mode === "journal-to-eof" ? "OFF" : "FULL";
+const companion = `${file}${wal ? "-wal" : "-journal"}`;
 if (wal) {
   db.exec("PRAGMA locking_mode = EXCLUSIVE");
+  assert.equal(
+    db.prepare("PRAGMA locking_mode").get()?.locking_mode,
+    "exclusive"
+  );
 }
 db.exec(
   `PRAGMA journal_mode = ${journalMode}; PRAGMA synchronous = ${synchronous}`
@@ -34,21 +44,36 @@ if (dirty) {
   `);
 }
 if (wal) {
-  db.exec(`
-    PRAGMA wal_autocheckpoint = 0;
-    PRAGMA wal_checkpoint(TRUNCATE);
-    UPDATE usage SET snapshot = replace(snapshot, '"used":20', '"used":40');
-  `);
+  db.exec("PRAGMA wal_autocheckpoint = 0");
+  if (emptyWal) {
+    assert.ok(readFileSync(companion).length > 0);
+    const checkpoint = db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+    assert.equal(checkpoint?.busy, 0);
+    assert.equal(checkpoint?.log, 0);
+    assert.equal(checkpoint?.checkpointed, 0);
+    db.exec("PRAGMA cache_spill = OFF");
+  } else {
+    db.exec(`
+      PRAGMA wal_checkpoint(TRUNCATE);
+      UPDATE usage SET snapshot = replace(snapshot, '"used":20', '"used":40');
+    `);
+  }
 }
 db.exec("BEGIN EXCLUSIVE");
-if (dirty) {
+if (emptyWal) {
+  db.exec(
+    `UPDATE usage SET snapshot = replace(snapshot, '"used":20', '"used":90')`
+  );
+  const row = db.prepare("SELECT snapshot FROM usage").get();
+  assert.match(String(row?.snapshot), /"used":90/u);
+  assert.equal(readFileSync(companion).length, 0);
+} else if (dirty) {
   db.exec(`
     UPDATE usage SET snapshot = replace(snapshot, '${wal ? '"used":40' : '"used":20'}', '"used":90');
     UPDATE churn SET value = printf('%03900d', rowid + 1);
   `);
   db.prepare("SELECT sum(length(value)) FROM evict").get();
 }
-const companion = `${file}${wal ? "-wal" : "-journal"}`;
 let original: Buffer | null = null;
 if (mode === "corrupt" || mode === "truncated") {
   original = readFileSync(companion);

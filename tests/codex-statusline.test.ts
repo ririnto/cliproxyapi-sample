@@ -8,7 +8,9 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
+  statSync,
   writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -180,6 +182,7 @@ const withRollbackLock = async (
     | "corrupt"
     | "truncated"
     | "wal"
+    | "wal-empty"
     | "wal-partial"
     | "wal-corrupt",
   verification: () => Promise<void>
@@ -561,6 +564,75 @@ for (const mode of ["corrupt", "truncated"] as const) {
       assert.ok(before.equals(readFileSync(run.database)));
       assert.ok(companion.equals(readFileSync(journal)));
       sqliteBusy(run.database);
+    });
+    await until(() => hasUsage(run.database, 60));
+  });
+}
+
+for (const [missing, description] of [
+  [
+    false,
+    "a checkpointed empty WAL under an exclusive lock shows committed usage"
+  ],
+  [true, "a missing WAL under an exclusive lock uses the basic footer"]
+] as const) {
+  void test(description, async (t) => {
+    const source = fixture();
+    const run = fixture();
+    t.after(source.cleanup);
+    t.after(run.cleanup);
+    await source.read({ age: 31 * 60_000, used: 20 });
+    await until(() => hasUsage(source.database, 20));
+    copyLegacyDatabase(source.database, run.database);
+    await withRollbackLock(run.database, "wal-empty", async () => {
+      const wal = `${run.database}-wal`;
+      const hiddenWal = `${wal}.fixture-hidden`;
+      const before = readFileSync(run.database);
+      const companion = statSync(wal, { bigint: true });
+      assert.equal(companion.size, 0n);
+      assert.equal(before[18], 2);
+      assert.equal(before[19], 2);
+      assert.ok(before.includes(Buffer.from('"used":20')));
+      assert.ok(!before.includes(Buffer.from('"used":90')));
+      assert.ok(!existsSync(`${run.database}-journal`));
+      assert.ok(
+        !existsSync(
+          path.join(path.dirname(run.database), "usage-fallback.sqlite")
+        )
+      );
+      if (missing) {
+        renameSync(wal, hiddenWal);
+      }
+      try {
+        sqliteBusy(run.database);
+        assert.equal(existsSync(wal), !missing);
+        const response = await run.read({ used: 60 });
+        t.diagnostic(
+          `Checkpointed WAL (${missing ? "missing" : "empty"}): ${response.elapsed.toFixed(1)} ms`
+        );
+        assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
+        assert.doesNotMatch(response.text, /60\/100|90\/100/u);
+        if (missing) {
+          assert.doesNotMatch(response.text, /MiniMax|cached/u);
+          assert.ok(!existsSync(wal));
+        } else {
+          assert.match(response.text, /20\/100/u);
+          const after = statSync(wal, { bigint: true });
+          assert.equal(after.dev, companion.dev);
+          assert.equal(after.ino, companion.ino);
+          assert.equal(after.size, 0n);
+          assert.equal(after.mtimeNs, companion.mtimeNs);
+          assert.equal(after.ctimeNs, companion.ctimeNs);
+        }
+        assert.deepEqual(run.scratch(), []);
+        assert.ok(before.equals(readFileSync(run.database)));
+        assert.equal(run.fetches(), 0);
+        sqliteBusy(run.database);
+      } finally {
+        if (missing) {
+          renameSync(hiddenWal, wal);
+        }
+      }
     });
     await until(() => hasUsage(run.database, 60));
   });

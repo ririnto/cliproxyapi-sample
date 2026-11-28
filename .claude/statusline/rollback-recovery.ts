@@ -39,13 +39,16 @@ const sameFile = (a: BigIntStats, b: BigIntStats) =>
   a.mtimeNs === b.mtimeNs &&
   a.ctimeNs === b.ctimeNs;
 
-const readStableFile = (file: string): FileCapture | null => {
+const readStableFile = (
+  file: string,
+  allowEmpty = false
+): FileCapture | null => {
   const fd = openSync(file, constants.O_NOFOLLOW + constants.O_NONBLOCK);
   let capture: FileCapture | null = null;
   try {
     const stat = fstatSync(fd, { bigint: true });
     const size = Number(stat.size);
-    if (stat.isFile() && size > 0 && size <= copyLimit) {
+    if (stat.isFile() && (size > 0 || allowEmpty) && size <= copyLimit) {
       const bytes = Buffer.alloc(size);
       const read = readSync(fd, bytes, 0, size, 0);
       if (read === size && sameFile(stat, fstatSync(fd, { bigint: true }))) {
@@ -59,7 +62,7 @@ const readStableFile = (file: string): FileCapture | null => {
 };
 
 const matchCapture = (file: string, initial: FileCapture) => {
-  const captured = readStableFile(file);
+  const captured = readStableFile(file, initial.bytes.length === 0);
   return (
     captured !== null &&
     initial.bytes.equals(captured.bytes) &&
@@ -192,41 +195,40 @@ const readLayout = (
 
 const parseJournal = (database: Buffer, journal: Buffer, deadline: number) => {
   const layout = readLayout(database, journal);
-  if (layout === null) {
-    return null;
-  }
-  const { pageSize, sectorSize } = layout;
-  let start = 0;
-  while (start < journal.length) {
-    if (
-      start + sectorSize > journal.length ||
-      performance.now() >= deadline ||
-      !matchingHeader(layout, start)
-    ) {
-      return null;
+  if (layout !== null) {
+    const { pageSize, sectorSize } = layout;
+    let start = 0;
+    while (start < journal.length) {
+      if (
+        start + sectorSize > journal.length ||
+        performance.now() >= deadline ||
+        !matchingHeader(layout, start)
+      ) {
+        return null;
+      }
+      const magic = journal.subarray(start, start + 8);
+      const count = journal.readUInt32BE(start + 8);
+      const pending = start !== 0 && count === 0 && magic.equals(pendingMagic);
+      if (!pending && !magic.equals(journalMagic)) {
+        return null;
+      }
+      const throughEof = start === 0 && count === journalRecordsThroughEof;
+      const records =
+        pending || throughEof
+          ? (journal.length - start - sectorSize) / (pageSize + 8)
+          : count;
+      if (!Number.isInteger(records)) {
+        return null;
+      }
+      if (pending && records === 0) {
+        break;
+      }
+      const end = readSegment(layout, start, records, pending);
+      if (end < 0) {
+        return null;
+      }
+      start = Math.ceil(end / sectorSize) * sectorSize;
     }
-    const magic = journal.subarray(start, start + 8);
-    const count = journal.readUInt32BE(start + 8);
-    const pending = start !== 0 && count === 0 && magic.equals(pendingMagic);
-    if (!pending && !magic.equals(journalMagic)) {
-      return null;
-    }
-    const throughEof = start === 0 && count === journalRecordsThroughEof;
-    const records =
-      pending || throughEof
-        ? (journal.length - start - sectorSize) / (pageSize + 8)
-        : count;
-    if (!Number.isInteger(records)) {
-      return null;
-    }
-    if (pending && records === 0) {
-      break;
-    }
-    const end = readSegment(layout, start, records, pending);
-    if (end < 0) {
-      return null;
-    }
-    start = Math.ceil(end / sectorSize) * sectorSize;
   }
   return layout;
 };
@@ -292,35 +294,34 @@ const walHeader = (wal: Buffer, pageSize: number) => {
 const committedWal = (wal: Buffer, pageSize: number, deadline: number) => {
   const header = walHeader(wal, pageSize);
   const stride = 24 + pageSize;
-  if (header === null) {
-    return null;
-  }
-  let { checksum } = header;
-  const { bigEndian } = header;
-  const salts = wal.subarray(16, 24);
   let committed: { frames: number; size: number } | null = null;
-  for (let offset = 32; offset + stride <= wal.length; offset += stride) {
-    if (performance.now() >= deadline) {
-      return null;
-    }
-    // A reset WAL can retain frames from a prior salt generation beyond its end.
-    if (!wal.subarray(offset + 8, offset + 16).equals(salts)) {
-      break;
-    }
-    const page = wal.readUInt32BE(offset);
-    const size = wal.readUInt32BE(offset + 4) * pageSize;
-    const partial = walChecksum(wal, offset, 8, bigEndian, checksum);
-    checksum = walChecksum(wal, offset + 24, pageSize, bigEndian, partial);
-    if (
-      page === 0 ||
-      page * pageSize > copyLimit ||
-      size > copyLimit ||
-      !checksumMatches(wal, offset + 16, checksum)
-    ) {
-      return null;
-    }
-    if (size > 0) {
-      committed = { frames: (offset - 32) / stride + 1, size };
+  if (header !== null) {
+    let { checksum } = header;
+    const { bigEndian } = header;
+    const salts = wal.subarray(16, 24);
+    for (let offset = 32; offset + stride <= wal.length; offset += stride) {
+      if (performance.now() >= deadline) {
+        return null;
+      }
+      // A reset WAL can retain frames from a prior salt generation beyond its end.
+      if (!wal.subarray(offset + 8, offset + 16).equals(salts)) {
+        break;
+      }
+      const page = wal.readUInt32BE(offset);
+      const size = wal.readUInt32BE(offset + 4) * pageSize;
+      const partial = walChecksum(wal, offset, 8, bigEndian, checksum);
+      checksum = walChecksum(wal, offset + 24, pageSize, bigEndian, partial);
+      if (
+        page === 0 ||
+        page * pageSize > copyLimit ||
+        size > copyLimit ||
+        !checksumMatches(wal, offset + 16, checksum)
+      ) {
+        return null;
+      }
+      if (size > 0) {
+        committed = { frames: (offset - 32) / stride + 1, size };
+      }
     }
   }
   return committed === null
@@ -379,7 +380,7 @@ const captureRecovery = (file: string, deadline: number) => {
     const companionFile = `${file}${wal ? "-wal" : "-journal"}`;
     // With normal rollback journaling, a clean writer has no spill to undo.
     const cleanRollback = !wal && noCompanions;
-    const companion = cleanRollback ? null : readStableFile(companionFile);
+    const companion = cleanRollback ? null : readStableFile(companionFile, wal);
     const unchanged = () =>
       sameFile(database.stat, lstatSync(file, { bigint: true })) &&
       (companion === null
@@ -396,7 +397,7 @@ const captureRecovery = (file: string, deadline: number) => {
       unchanged()
     ) {
       const plan: RecoveryPlan | null =
-        companion === null
+        companion === null || (wal && companion.bytes.length === 0)
           ? {
               companion: null,
               frames: null,
