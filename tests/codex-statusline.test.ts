@@ -310,6 +310,7 @@ void test("a fresh MCP server displays an aged snapshot under an exclusive SQLit
   const run = fixture();
   t.after(run.cleanup);
   await run.read({ age: 31 * 60_000, used: 20 });
+  await until(() => hasUsage(run.database, 20));
   const stamp = dateLabel(run.database);
   {
     using lock = new DatabaseSync(run.database);
@@ -341,7 +342,12 @@ void test("a fresh MCP server displays an aged snapshot under an exclusive SQLit
 void test("an abandoned live lease recovers when it expires", async (t) => {
   const run = fixture();
   t.after(run.cleanup);
-  await run.read({ age: 31 * 60_000, used: 20 });
+  await run.read({ age: 31 * 60_000, delay: 1200, used: 20 });
+  await until(
+    () =>
+      hasUsage(run.database, 20) &&
+      run.events().some((event) => event.startsWith("exit "))
+  );
   {
     using db = new DatabaseSync(run.database);
     db.prepare("UPDATE usage SET lease_until = ?, lease_token = ?").run(
@@ -360,6 +366,7 @@ void test("a detached waiter does not duplicate a successful refresh by another 
   const run = fixture();
   t.after(run.cleanup);
   await run.read({ age: 31 * 60_000, used: 20 });
+  await until(() => hasUsage(run.database, 20));
   const first = run.read({ delay: 1550, used: 70 });
   await until(() => run.fetches() === 2);
   const second = run.read({ delay: 1550, used: 80 });
