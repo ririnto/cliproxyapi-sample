@@ -246,22 +246,32 @@ const copyLegacyDatabase = (database: string, destination: string) => {
 
 const hasUsage = (database: string, used: number) => {
   let saved = false;
-  if (existsSync(database)) {
-    using db = new DatabaseSync(database, { readOnly: true, timeout: 100 });
-    if (
-      db
-        .prepare(
-          "SELECT 1 FROM sqlite_schema WHERE name = 'usage' AND type = 'table'"
-        )
-        .get()
-    ) {
-      saved = Boolean(
+  try {
+    if (existsSync(database)) {
+      using db = new DatabaseSync(database, { readOnly: true, timeout: 100 });
+      if (
         db
           .prepare(
-            "SELECT 1 FROM usage WHERE snapshot LIKE ? AND lease_until = 0"
+            "SELECT 1 FROM sqlite_schema WHERE name = 'usage' AND type = 'table'"
           )
-          .get(`%"used":${used}%`)
-      );
+          .get()
+      ) {
+        saved = Boolean(
+          db
+            .prepare(
+              "SELECT 1 FROM usage WHERE snapshot LIKE ? AND lease_until = 0"
+            )
+            .get(`%"used":${used}%`)
+        );
+      }
+    }
+  } catch (error) {
+    if (
+      !isRecord(error) ||
+      typeof error.errcode !== "number" ||
+      ![5, 6].includes(error.errcode % 256)
+    ) {
+      throw error;
     }
   }
   return saved;
@@ -447,6 +457,7 @@ void test("a locked legacy database without its matching journal uses the basic 
     const mainBytes = readFileSync(run.database);
     assert.ok(!existsSync(`${run.database}-journal`));
     sqliteBusy(run.database);
+    assert.equal(hasUsage(run.database, 20), false);
     const response = await run.read({ used: 60 });
     t.diagnostic(`Missing rollback journal: ${response.elapsed.toFixed(1)} ms`);
     assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
