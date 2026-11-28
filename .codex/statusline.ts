@@ -724,12 +724,18 @@ const runServer = async () => {
         child.unref();
         await once(child, "close");
       };
-      refresh = collect()
-        .catch(reportAddonFailure)
-        .finally(() => {
-          nextRefresh = performance.now() + 15_000;
-          refresh = null;
-        });
+      const collected = collect();
+      const reportFailure = async () => {
+        try {
+          await collected;
+        } catch {
+          reportAddonFailure();
+        }
+      };
+      refresh = reportFailure().finally(() => {
+        nextRefresh = performance.now() + 15_000;
+        refresh = null;
+      });
     }
     await refresh;
   };

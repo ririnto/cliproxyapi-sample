@@ -759,11 +759,19 @@ const main = async () => {
       results[index] = result;
     });
     child.unref();
-    const refresh = once(child, "close").catch(() => {
-      if (process.env.STATUSLINE_DEBUG === "1") {
-        console.error("[statusline] provider usage collection unavailable");
+    const closed: Promise<unknown[]> = once(child, "close");
+    const waitForRefresh = async () => {
+      let result: unknown[] | undefined;
+      try {
+        result = await closed;
+      } catch {
+        if (process.env.STATUSLINE_DEBUG === "1") {
+          console.error("[statusline] provider usage collection unavailable");
+        }
       }
-    });
+      return result;
+    };
+    const refresh = waitForRefresh();
     let branch = "";
     const lookupBranch = async () => {
       branch = await gitBranch(

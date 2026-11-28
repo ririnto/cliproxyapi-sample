@@ -276,42 +276,40 @@ const renderRows = (input: unknown, nowMs: number) => {
                 "tasks",
                 `${task.id}.output`
               );
-              if (!existsSync(candidate)) {
-                continue;
-              }
-              for (const line of readFileSync(candidate, "utf-8")
-                .trim()
-                .split("\n")
-                .toReversed()) {
-                const entry = record(parseJson(line));
-                if (
-                  entry.type !== "assistant" &&
-                  record(entry.message).role !== "assistant"
-                ) {
-                  continue;
-                }
-                const usage = record(record(entry.message).usage);
-                if (typeof usage.input_tokens !== "number") {
-                  return null;
-                }
-                const values = [
-                  usage.input_tokens,
-                  usage.cache_creation_input_tokens ?? 0,
-                  usage.cache_read_input_tokens ?? 0
-                ];
-                return values.every(
-                  (value) =>
-                    typeof value === "number" &&
-                    Number.isFinite(value) &&
-                    value >= 0
-                )
-                  ? values.reduce(
-                      (sum, value) => Number(sum) + Number(value),
-                      0
+              if (existsSync(candidate)) {
+                for (const line of readFileSync(candidate, "utf-8")
+                  .trim()
+                  .split("\n")
+                  .toReversed()) {
+                  const entry = record(parseJson(line));
+                  if (
+                    entry.type === "assistant" ||
+                    record(entry.message).role === "assistant"
+                  ) {
+                    const usage = record(record(entry.message).usage);
+                    if (typeof usage.input_tokens !== "number") {
+                      return null;
+                    }
+                    const values = [
+                      usage.input_tokens,
+                      usage.cache_creation_input_tokens ?? 0,
+                      usage.cache_read_input_tokens ?? 0
+                    ];
+                    return values.every(
+                      (value) =>
+                        typeof value === "number" &&
+                        Number.isFinite(value) &&
+                        value >= 0
                     )
-                  : null;
+                      ? values.reduce(
+                          (sum, value) => Number(sum) + Number(value),
+                          0
+                        )
+                      : null;
+                  }
+                }
+                return null;
               }
-              return null;
             }
           }
         }
