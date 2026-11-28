@@ -172,6 +172,81 @@ const readSnapshot = (
   }
 };
 
+const isBusy = (error: unknown) =>
+  isRecord(error) &&
+  isFiniteNumber(error.errcode) &&
+  [5, 6].includes(error.errcode % 256);
+
+const fallbackFile = (file: string) =>
+  path.join(path.dirname(file), "usage-fallback.sqlite");
+
+const fallbackSchema = `
+  CREATE TABLE IF NOT EXISTS snapshots (
+    cache_key TEXT PRIMARY KEY,
+    fetched_at REAL NOT NULL,
+    snapshot TEXT NOT NULL
+  ) STRICT
+`;
+
+const rememberUsage = (
+  file: string,
+  key: string,
+  fetchedAt: number,
+  snapshot: string
+) => {
+  try {
+    const fallback = fallbackFile(file);
+    closeSync(openSync(fallback, "a", 0o600));
+    using db = new DatabaseSync(fallback, { timeout: PUBLISH_WAIT_MS });
+    if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal") {
+      db.exec("PRAGMA journal_mode = WAL");
+    }
+    db.exec(fallbackSchema);
+    db.prepare(`
+      INSERT INTO snapshots (cache_key, fetched_at, snapshot)
+      VALUES (?, ?, ?)
+      ON CONFLICT (cache_key) DO UPDATE SET
+        fetched_at = excluded.fetched_at,
+        snapshot = excluded.snapshot
+      WHERE excluded.fetched_at > snapshots.fetched_at
+    `).run(key, fetchedAt, snapshot);
+  } catch {
+    if (process.env.STATUSLINE_DEBUG === "1") {
+      console.error("[statusline] fallback cache unavailable");
+    }
+  }
+};
+
+const rememberRow = (
+  file: string,
+  key: string,
+  row: ReturnType<typeof readRow>
+) => {
+  if (typeof row?.snapshot === "string" && isFiniteNumber(row.fetched_at)) {
+    rememberUsage(file, key, row.fetched_at, row.snapshot);
+  }
+};
+
+const readFallbackUsage = (
+  file: string,
+  key: string,
+  now: number,
+  maxAge: number
+) => {
+  try {
+    using db = new DatabaseSync(fallbackFile(file), {
+      readOnly: true,
+      timeout: 0
+    });
+    const row = db
+      .prepare("SELECT fetched_at, snapshot FROM snapshots WHERE cache_key = ?")
+      .get(key);
+    return readSnapshot(row, now, maxAge);
+  } catch {
+    return null;
+  }
+};
+
 const readCommittedUsage = (
   file: string,
   key: string,
@@ -180,16 +255,16 @@ const readCommittedUsage = (
 ) => {
   try {
     using db = new DatabaseSync(file, { readOnly: true, timeout: 0 });
-    return readSnapshot(readRow(db, key), now, maxAge);
-  } catch {
-    return null;
+    const row = readRow(db, key);
+    const snapshot = readSnapshot(row, now, maxAge);
+    if (snapshot !== null) {
+      rememberRow(file, key, row);
+    }
+    return snapshot;
+  } catch (error) {
+    return isBusy(error) ? readFallbackUsage(file, key, now, maxAge) : null;
   }
 };
-
-const isBusy = (error: unknown) =>
-  isRecord(error) &&
-  isFiniteNumber(error.errcode) &&
-  [5, 6].includes(error.errcode % 256);
 
 const retryBusy = async <T extends { busy: boolean }>(
   attempt: () => T,
@@ -215,10 +290,9 @@ const claimRefresh = (
   key: string,
   now: number,
   token: string,
-  maxAge: number,
   codex: boolean
 ) => {
-  let snapshot: Snapshot | null = null;
+  let row: ReturnType<typeof readRow>;
   let claimed = false;
   let waitingForLease = false;
   try {
@@ -226,8 +300,7 @@ const claimRefresh = (
     closeSync(openSync(file, "a", 0o600));
     using db = new DatabaseSync(file, { timeout: 0 });
     db.exec(schema);
-    let row = readRow(db, key);
-    snapshot = readSnapshot(row, now, maxAge);
+    row = readRow(db, key);
     if (
       codex &&
       db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal"
@@ -255,7 +328,6 @@ const claimRefresh = (
           .run(key, token, clock + REFRESH_LEASE_MS, now, clock).changes === 1;
       if (!claimed) {
         row = readRow(db, key);
-        snapshot = readSnapshot(row, now, maxAge);
       }
     }
     waitingForLease =
@@ -265,9 +337,9 @@ const claimRefresh = (
       isFiniteNumber(row.next_attempt_at) &&
       row.next_attempt_at <= now;
   } catch (error) {
-    return { busy: isBusy(error), claimed: false, snapshot, waitingForLease };
+    return { busy: isBusy(error), claimed: false, row, waitingForLease };
   }
-  return { busy: false, claimed, snapshot, waitingForLease };
+  return { busy: false, claimed, row, waitingForLease };
 };
 
 /**
@@ -290,6 +362,7 @@ const finishRefresh = (
 ) => {
   const fetched = snapshot === null ? null : { ...snapshot, fetchedAt: now };
   try {
+    const encoded = snapshot === null ? null : JSON.stringify(snapshot);
     using db = new DatabaseSync(file, { timeout: PUBLISH_WAIT_MS });
     const result = db
       .prepare(`
@@ -303,13 +376,16 @@ const finishRefresh = (
     `)
       .run(
         snapshot === null ? null : now,
-        snapshot === null ? null : JSON.stringify(snapshot),
+        encoded,
         nextAttemptAt,
         key,
         token,
         Date.now(),
         Number(codex)
       );
+    if (codex && result.changes === 1 && encoded !== null) {
+      rememberUsage(file, key, now, encoded);
+    }
     return {
       busy: false,
       snapshot:
@@ -350,20 +426,18 @@ const waitForClaim = async ({
   onCachedUsage?.(key, cached);
   const prior = await retryBusy(
     () => {
-      const attempt = claimRefresh(
-        file,
-        key,
-        nowValue(options.now),
-        token,
-        maxAge,
-        codex
-      );
-      if (attempt.snapshot !== null) {
-        const fetchedAt = attempt.snapshot.fetchedAt ?? 0;
+      const now = nowValue(options.now);
+      const attempt = claimRefresh(file, key, now, token, codex);
+      const snapshot = readSnapshot(attempt.row, now, maxAge);
+      if (snapshot !== null) {
+        const fetchedAt = snapshot.fetchedAt ?? 0;
         const previous = cached?.fetchedAt ?? Number.NEGATIVE_INFINITY;
         if (codex ? fetchedAt > previous : fetchedAt !== previous) {
-          cached = attempt.snapshot;
+          cached = snapshot;
           onCachedUsage?.(key, cached);
+          if (codex) {
+            rememberRow(file, key, attempt.row);
+          }
         }
       }
       return {
@@ -459,7 +533,7 @@ const cacheUsage = async <T>(
     interval
   });
   if (!prior.claimed) {
-    return cached ?? undefined;
+    return cached;
   }
   const { snapshot, retryAt } = await fetchUsage(options, fetchSnapshot);
   const fetchedAt = nowValue(options.now);
@@ -479,7 +553,7 @@ const cacheUsage = async <T>(
     codex ? backgroundDeadline : performance.now() + contentionWait,
     interval
   );
-  return result.snapshot ?? cached ?? undefined;
+  return result.snapshot ?? cached;
 };
 
 export const withUsageCache: UsageRuntime["withUsageCache"] = async (...args) =>

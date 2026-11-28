@@ -44,7 +44,6 @@ const fixture = () => {
     recursive: true,
     dereference: true
   });
-
   const read = async (scenario: Scenario) => {
     const server = spawn(
       process.execPath,
@@ -125,7 +124,6 @@ const fixture = () => {
       assert.equal(code, 0);
     }
   };
-
   const events = () =>
     existsSync(log) ? readFileSync(log, "utf-8").trim().split("\n") : [];
   const fetches = () => events().filter((event) => event === "fetch").length;
@@ -135,14 +133,13 @@ const fixture = () => {
     for (const event of logEvents) {
       if (event.startsWith("worker ")) {
         const pid = event.slice("worker ".length);
-        if (logEvents.includes(`exit ${pid}`)) {
-          continue;
-        }
-        try {
-          process.kill(Number(pid), "SIGTERM");
-          stopping.push(pid);
-        } catch {
-          // The detached worker already exited.
+        if (!logEvents.includes(`exit ${pid}`)) {
+          try {
+            process.kill(Number(pid), "SIGTERM");
+            stopping.push(pid);
+          } catch {
+            // The detached worker already exited.
+          }
         }
       }
     }
@@ -165,24 +162,26 @@ const until = async (check: () => boolean, remaining = 100) => {
 };
 
 const hasUsage = (database: string, used: number) => {
-  if (!existsSync(database)) {
-    return false;
+  let saved = false;
+  if (existsSync(database)) {
+    using db = new DatabaseSync(database, { readOnly: true, timeout: 100 });
+    if (
+      db
+        .prepare(
+          "SELECT 1 FROM sqlite_schema WHERE name = 'usage' AND type = 'table'"
+        )
+        .get()
+    ) {
+      saved = Boolean(
+        db
+          .prepare(
+            "SELECT 1 FROM usage WHERE snapshot LIKE ? AND lease_until = 0"
+          )
+          .get(`%"used":${used}%`)
+      );
+    }
   }
-  using db = new DatabaseSync(database, { readOnly: true, timeout: 100 });
-  if (
-    !db
-      .prepare(
-        "SELECT 1 FROM sqlite_schema WHERE name = 'usage' AND type = 'table'"
-      )
-      .get()
-  ) {
-    return false;
-  }
-  return Boolean(
-    db
-      .prepare("SELECT 1 FROM usage WHERE snapshot LIKE ? AND lease_until = 0")
-      .get(`%"used":${used}%`)
-  );
+  return saved;
 };
 
 const dateLabel = (database: string) => {
@@ -274,6 +273,42 @@ void test("a detached waiter does not duplicate a successful refresh by another 
   assert.match(updated.text, /70\/100/u);
 });
 
+void test("a restarted MCP server renders saved usage during a rollback-journal exclusive lock and refreshes after release", async (t) => {
+  const run = fixture();
+  t.after(run.cleanup);
+  await run.read({ age: 31 * 60_000, used: 20 });
+  await until(() => hasUsage(run.database, 20));
+  const stamp = dateLabel(run.database);
+  {
+    using lock = new DatabaseSync(run.database);
+    lock.exec("PRAGMA journal_mode = DELETE");
+    assert.equal(
+      lock.prepare("PRAGMA journal_mode").get()?.journal_mode,
+      "delete"
+    );
+    lock.exec("BEGIN EXCLUSIVE");
+    const cached = await run.read({ used: 60 });
+    t.diagnostic(
+      `Rollback lock with saved usage: ${cached.elapsed.toFixed(1)} ms`
+    );
+    assert.ok(cached.elapsed < 1000, `${cached.elapsed} ms`);
+    assert.match(cached.text, /20\/100/u);
+    assert.ok(cached.text.includes(`cached ${stamp}`), cached.text);
+    const otherAccount = await run.read({
+      identity: "fixture-other-account",
+      used: 88
+    });
+    assert.doesNotMatch(otherAccount.text, /MiniMax|cached/u);
+    await delay(4200);
+    assert.equal(run.fetches(), 1);
+    lock.exec("ROLLBACK");
+  }
+  await until(() => hasUsage(run.database, 60));
+  const refreshed = await run.read({ used: 61 });
+  assert.match(refreshed.text, /60\/100/u);
+  assert.doesNotMatch(refreshed.text, /cached| UTC/u);
+});
+
 void test("a rollback-journal cache becomes usable under an exclusive lock after WAL migration", async (t) => {
   const source = fixture();
   const run = fixture();
@@ -301,7 +336,18 @@ void test("a rollback-journal cache becomes usable under an exclusive lock after
       .prepare("UPDATE usage SET next_attempt_at = ?")
       .run(Date.now() + 30_000);
     lock.exec("BEGIN EXCLUSIVE");
+    using unreadable = new DatabaseSync(run.database, {
+      readOnly: true,
+      timeout: 0
+    });
+    assert.throws(() => unreadable.prepare("SELECT 1 FROM usage").get(), {
+      errcode: 5
+    });
     const beforeMigration = await run.read({ used: 60 });
+    t.diagnostic(
+      `Rollback lock with only SQLite storage: ${beforeMigration.elapsed.toFixed(1)} ms`
+    );
+    assert.ok(beforeMigration.elapsed < 1000, `${beforeMigration.elapsed} ms`);
     assert.doesNotMatch(beforeMigration.text, /MiniMax|cached/u);
     lock.exec("ROLLBACK");
   }
@@ -322,6 +368,20 @@ void test("a rollback-journal cache becomes usable under an exclusive lock after
       afterMigration.text.includes(`cached ${stamp}`),
       afterMigration.text
     );
+    lock.exec("ROLLBACK");
+  }
+  {
+    using lock = new DatabaseSync(run.database);
+    lock.exec("PRAGMA journal_mode = DELETE");
+    assert.equal(
+      lock.prepare("PRAGMA journal_mode").get()?.journal_mode,
+      "delete"
+    );
+    lock.exec("BEGIN EXCLUSIVE");
+    const warmed = await run.read({ used: 60 });
+    assert.ok(warmed.elapsed < 1000, `${warmed.elapsed} ms`);
+    assert.match(warmed.text, /20\/100/u);
+    assert.ok(warmed.text.includes(`cached ${stamp}`), warmed.text);
     lock.exec("ROLLBACK");
   }
   await delay(350);

@@ -149,12 +149,12 @@ const fetchUsageUncached = async (
 /**
  * @param {import("./types.ts").UsageOptions} options Lookup options.
  * @param {Pick<import("./types.ts").UsageRuntime, "withUsageCache">} runtime Host-provided usage helpers.
- * @returns {Promise<import("./types.ts").Snapshot | undefined> | undefined} Usage when a credential is available.
+ * @returns {Promise<import("./types.ts").Snapshot | null | undefined> | undefined} Usage when a credential is available.
  */
 export const fetchUsage = (
   options: import("./types.ts").UsageOptions,
   { withUsageCache }: Pick<import("./types.ts").UsageRuntime, "withUsageCache">
-): Promise<import("./types.ts").Snapshot | undefined> | undefined => {
+): Promise<import("./types.ts").Snapshot | null | undefined> | undefined => {
   const credential =
     typeof options.credential === "string" ? options.credential : "";
   return credential

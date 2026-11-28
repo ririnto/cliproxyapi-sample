@@ -335,7 +335,7 @@ export const fetchUsage = async (
     async (fetchOptions) =>
       await usageSnapshot(selected, fetchOptions, requestJson)
   );
-  return snapshot === undefined
+  return snapshot === null || snapshot === undefined
     ? undefined
     : preserveNativeQuotaDeduplication(snapshot);
 };
