@@ -6,13 +6,16 @@ import { DatabaseSync } from "node:sqlite";
 const [file, mode] = process.argv.slice(2);
 assert.ok(file);
 using db = new DatabaseSync(file);
-const wal = mode === "wal";
+const wal = mode === "wal" || mode === "wal-partial" || mode === "wal-corrupt";
 const dirty = mode !== "empty";
 const journalMode = wal ? "wal" : "delete";
+const synchronous = mode === "journal-to-eof" ? "OFF" : "FULL";
 if (wal) {
   db.exec("PRAGMA locking_mode = EXCLUSIVE");
 }
-db.exec(`PRAGMA journal_mode = ${journalMode}; PRAGMA synchronous = FULL`);
+db.exec(
+  `PRAGMA journal_mode = ${journalMode}; PRAGMA synchronous = ${synchronous}`
+);
 assert.equal(
   db.prepare("PRAGMA journal_mode").get()?.journal_mode,
   journalMode
@@ -45,13 +48,40 @@ if (dirty) {
   `);
   db.prepare("SELECT sum(length(value)) FROM evict").get();
 }
-const journal = `${file}-journal`;
+const companion = `${file}${wal ? "-wal" : "-journal"}`;
 let original: Buffer | null = null;
-if (mode === "corrupt") {
-  original = readFileSync(journal);
+if (mode === "corrupt" || mode === "truncated") {
+  original = readFileSync(companion);
   const invalid = Buffer.from(original);
-  invalid[12] = (invalid[12] + 1) % 256;
-  writeFileSync(journal, invalid);
+  if (mode === "truncated") {
+    const sectorSize = invalid.readUInt32BE(20);
+    const recordSize = invalid.readUInt32BE(24) + 8;
+    const records = invalid.readUInt32BE(8);
+    assert.ok(records > 0 && records !== 0xff_ff_ff_ff);
+    writeFileSync(
+      companion,
+      invalid.subarray(0, sectorSize + records * recordSize - 1)
+    );
+  } else {
+    invalid[12] = (invalid[12] + 1) % 256;
+    writeFileSync(companion, invalid);
+  }
+} else if (mode === "wal-partial" || mode === "wal-corrupt") {
+  original = readFileSync(companion);
+  const frameSize = original.readUInt32BE(8) + 24;
+  const frame = original.length - frameSize;
+  assert.ok(frame > 32 && (frame - 32) % frameSize === 0);
+  assert.equal(original.readUInt32BE(frame + 4), 0);
+  assert.ok(
+    original.subarray(frame + 8, frame + 16).equals(original.subarray(16, 24))
+  );
+  if (mode === "wal-partial") {
+    writeFileSync(companion, original.subarray(0, frame + 24));
+  } else {
+    const invalid = Buffer.from(original);
+    invalid[frame + 16] = (invalid[frame + 16] + 1) % 256;
+    writeFileSync(companion, invalid);
+  }
 }
 try {
   const done = once(process.stdin, "end");
@@ -60,7 +90,7 @@ try {
   await done;
 } finally {
   if (original !== null) {
-    writeFileSync(journal, original);
+    writeFileSync(companion, original);
   }
   db.exec("ROLLBACK");
 }

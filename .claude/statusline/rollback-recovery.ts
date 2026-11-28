@@ -1,13 +1,13 @@
 import {
   closeSync,
   constants,
-  existsSync,
   fstatSync,
   lstatSync,
   mkdtempSync,
   openSync,
   readSync,
   rmSync,
+  statSync,
   writeFileSync
 } from "node:fs";
 import type { BigIntStats } from "node:fs";
@@ -25,6 +25,12 @@ const copyBudgetMs = 250;
 const pageSizes = new Set([
   512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536
 ]);
+const journalRecordsThroughEof = 0xff_ff_ff_ff;
+
+interface FileCapture {
+  bytes: Buffer;
+  stat: BigIntStats;
+}
 
 const sameFile = (a: BigIntStats, b: BigIntStats) =>
   a.dev === b.dev &&
@@ -33,8 +39,9 @@ const sameFile = (a: BigIntStats, b: BigIntStats) =>
   a.mtimeNs === b.mtimeNs &&
   a.ctimeNs === b.ctimeNs;
 
-const readStableFile = (file: string) => {
-  const fd = openSync(file, constants.O_NOFOLLOW);
+const readStableFile = (file: string): FileCapture | null => {
+  const fd = openSync(file, constants.O_NOFOLLOW + constants.O_NONBLOCK);
+  let capture: FileCapture | null = null;
   try {
     const stat = fstatSync(fd, { bigint: true });
     const size = Number(stat.size);
@@ -42,19 +49,16 @@ const readStableFile = (file: string) => {
       const bytes = Buffer.alloc(size);
       const read = readSync(fd, bytes, 0, size, 0);
       if (read === size && sameFile(stat, fstatSync(fd, { bigint: true }))) {
-        return { bytes, stat };
+        capture = { bytes, stat };
       }
     }
-    return null;
   } finally {
     closeSync(fd);
   }
+  return capture;
 };
 
-const matchCapture = (
-  file: string,
-  initial: NonNullable<ReturnType<typeof readStableFile>>
-) => {
+const matchCapture = (file: string, initial: FileCapture) => {
   const captured = readStableFile(file);
   return (
     captured !== null &&
@@ -63,27 +67,23 @@ const matchCapture = (
   );
 };
 
-const pairUnchanged = (
-  file: string,
-  database: BigIntStats,
-  companion: BigIntStats,
-  suffix: "-journal" | "-wal"
-) =>
-  sameFile(database, lstatSync(file, { bigint: true })) &&
-  sameFile(companion, lstatSync(`${file}${suffix}`, { bigint: true })) &&
-  !existsSync(`${file}${suffix === "-wal" ? "-journal" : "-wal"}`);
+const isAbsent = (file: string) =>
+  lstatSync(file, { throwIfNoEntry: false }) === undefined;
+
+const companionsAbsent = (file: string) =>
+  isAbsent(`${file}-journal`) && isAbsent(`${file}-wal`);
 
 const sqlitePageSize = (bytes: Buffer) => {
+  let size = 0;
   if (
     bytes.length >= 100 &&
     bytes.subarray(0, 16).equals(databaseMagic) &&
     bytes[18] === bytes[19] &&
     (bytes[18] === 1 || bytes[18] === 2)
   ) {
-    const size = bytes.readUInt16BE(16);
-    return size === 1 ? 65_536 : size;
+    size = bytes.readUInt16BE(16);
   }
-  return 0;
+  return size === 1 ? 65_536 : size;
 };
 
 const validChecksum = (page: Buffer, nonce: number, expected: number) => {
@@ -202,9 +202,11 @@ const parseJournal = (database: Buffer, journal: Buffer, deadline: number) => {
     if (!pending && !magic.equals(journalMagic)) {
       return null;
     }
-    const records = pending
-      ? (journal.length - start - sectorSize) / (pageSize + 8)
-      : count;
+    const throughEof = start === 0 && count === journalRecordsThroughEof;
+    const records =
+      pending || throughEof
+        ? (journal.length - start - sectorSize) / (pageSize + 8)
+        : count;
     if (!Number.isInteger(records)) {
       return null;
     }
@@ -275,14 +277,14 @@ const walHeader = (wal: Buffer, pageSize: number) => {
 const committedWal = (wal: Buffer, pageSize: number, deadline: number) => {
   const header = walHeader(wal, pageSize);
   const stride = 24 + pageSize;
-  if (header === null || (wal.length - 32) % stride !== 0) {
+  if (header === null) {
     return null;
   }
   let { checksum } = header;
   const { bigEndian } = header;
   const salts = wal.subarray(16, 24);
   let committed: { frames: number; size: number } | null = null;
-  for (let offset = 32; offset < wal.length; offset += stride) {
+  for (let offset = 32; offset + stride <= wal.length; offset += stride) {
     if (performance.now() >= deadline) {
       return null;
     }
@@ -312,8 +314,7 @@ const committedWal = (wal: Buffer, pageSize: number, deadline: number) => {
 };
 
 interface RecoveryPlan {
-  suffix: "-journal" | "-wal";
-  bytes: Buffer;
+  companion: { suffix: "-journal" | "-wal"; bytes: Buffer } | null;
   frames: number | null;
   verify: (restored: Buffer) => boolean;
 }
@@ -328,8 +329,7 @@ const recoveryPlan = (
     return wal === null
       ? null
       : {
-          suffix: "-wal",
-          bytes: wal.bytes,
+          companion: { suffix: "-wal", bytes: wal.bytes },
           frames: wal.frames,
           verify: (restored) => restored.length === wal.size
         };
@@ -338,27 +338,69 @@ const recoveryPlan = (
   return journal === null
     ? null
     : {
-        suffix: "-journal",
-        bytes: companion,
+        companion: { suffix: "-journal", bytes: companion },
         frames: null,
         verify: (restored) => verifiedRollback(journal, restored)
       };
 };
 
+const captureRecovery = (file: string, deadline: number) => {
+  const parent = path.dirname(file);
+  const parentStat = statSync(parent, { bigint: true });
+  const noCompanions = companionsAbsent(file);
+  const database = readStableFile(file);
+  if (database !== null && pageSizes.has(sqlitePageSize(database.bytes))) {
+    const wal = database.bytes[18] === 2;
+    const companionFile = `${file}${wal ? "-wal" : "-journal"}`;
+    // With normal rollback journaling, a clean writer has no spill to undo.
+    const cleanRollback = !wal && noCompanions;
+    const companion = cleanRollback ? null : readStableFile(companionFile);
+    const unchanged = () =>
+      sameFile(database.stat, lstatSync(file, { bigint: true })) &&
+      (companion === null
+        ? cleanRollback &&
+          companionsAbsent(file) &&
+          sameFile(parentStat, statSync(parent, { bigint: true }))
+        : sameFile(
+            companion.stat,
+            lstatSync(companionFile, { bigint: true })
+          ) && isAbsent(`${file}${wal ? "-journal" : "-wal"}`));
+    if (
+      matchCapture(file, database) &&
+      (companion === null || matchCapture(companionFile, companion)) &&
+      unchanged()
+    ) {
+      const plan: RecoveryPlan | null =
+        companion === null
+          ? {
+              companion: null,
+              frames: null,
+              verify: (restored) => database.bytes.equals(restored)
+            }
+          : recoveryPlan(database.bytes, companion.bytes, deadline);
+      if (plan !== null) {
+        return { database, plan, unchanged };
+      }
+    }
+  }
+  return null;
+};
+
 const restoreCopy = (copy: string, frames: number | null) => {
   using db = new DatabaseSync(copy, { timeout: 0 });
-  if (db.prepare("PRAGMA quick_check(1)").get()?.quick_check !== "ok") {
-    return false;
+  let restored = false;
+  if (db.prepare("PRAGMA quick_check(1)").get()?.quick_check === "ok") {
+    if (frames === null) {
+      restored = true;
+    } else {
+      const checkpoint = db.prepare("PRAGMA wal_checkpoint(FULL)").get();
+      restored =
+        checkpoint?.busy === 0 &&
+        checkpoint.log === frames &&
+        checkpoint.checkpointed === frames;
+    }
   }
-  if (frames === null) {
-    return true;
-  }
-  const checkpoint = db.prepare("PRAGMA wal_checkpoint(FULL)").get();
-  return (
-    checkpoint?.busy === 0 &&
-    checkpoint.log === frames &&
-    checkpoint.checkpointed === frames
-  );
+  return restored;
 };
 
 export const recoverLockedUsage = <T>(
@@ -368,45 +410,30 @@ export const recoverLockedUsage = <T>(
   const deadline = performance.now() + copyBudgetMs;
   let directory: string | null = null;
   try {
-    const database = readStableFile(file);
-    if (database === null || sqlitePageSize(database.bytes) === 0) {
-      return null;
+    const capture = captureRecovery(file, deadline);
+    if (capture !== null && performance.now() < deadline) {
+      const { database, plan, unchanged } = capture;
+      directory = mkdtempSync(path.join(tmpdir(), "codex-usage-recovery-"));
+      const copy = path.join(directory, "usage.sqlite");
+      writeFileSync(copy, database.bytes, { mode: 0o600, flag: "wx" });
+      if (plan.companion !== null) {
+        const { suffix, bytes } = plan.companion;
+        writeFileSync(`${copy}${suffix}`, bytes, { mode: 0o600, flag: "wx" });
+      }
+      if (restoreCopy(copy, plan.frames)) {
+        const restored = readStableFile(copy);
+        if (
+          restored !== null &&
+          companionsAbsent(copy) &&
+          plan.verify(restored.bytes) &&
+          unchanged() &&
+          performance.now() < deadline
+        ) {
+          using db = new DatabaseSync(copy, { readOnly: true, timeout: 0 });
+          return read(db);
+        }
+      }
     }
-    const suffix = database.bytes[18] === 2 ? "-wal" : "-journal";
-    const companionFile = `${file}${suffix}`;
-    const companion = readStableFile(companionFile);
-    if (
-      companion === null ||
-      !matchCapture(file, database) ||
-      !matchCapture(companionFile, companion) ||
-      !pairUnchanged(file, database.stat, companion.stat, suffix)
-    ) {
-      return null;
-    }
-    const plan = recoveryPlan(database.bytes, companion.bytes, deadline);
-    if (plan === null || performance.now() >= deadline) {
-      return null;
-    }
-    directory = mkdtempSync(path.join(tmpdir(), "codex-usage-recovery-"));
-    const copy = path.join(directory, "usage.sqlite");
-    const copiedCompanion = `${copy}${plan.suffix}`;
-    writeFileSync(copy, database.bytes, { mode: 0o600, flag: "wx" });
-    writeFileSync(copiedCompanion, plan.bytes, { mode: 0o600, flag: "wx" });
-    if (!restoreCopy(copy, plan.frames)) {
-      return null;
-    }
-    const restored = readStableFile(copy);
-    if (
-      existsSync(copiedCompanion) ||
-      restored === null ||
-      !plan.verify(restored.bytes) ||
-      !pairUnchanged(file, database.stat, companion.stat, suffix) ||
-      performance.now() >= deadline
-    ) {
-      return null;
-    }
-    using db = new DatabaseSync(copy, { readOnly: true, timeout: 0 });
-    return read(db);
   } catch {
     return null;
   } finally {
@@ -414,4 +441,5 @@ export const recoverLockedUsage = <T>(
       rmSync(directory, { recursive: true, force: true });
     }
   }
+  return null;
 };

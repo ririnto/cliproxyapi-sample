@@ -173,7 +173,15 @@ const until = async (check: () => boolean, remaining = 100) => {
 
 const withRollbackLock = async (
   database: string,
-  mode: "spill" | "empty" | "wal" | "corrupt",
+  mode:
+    | "spill"
+    | "empty"
+    | "journal-to-eof"
+    | "corrupt"
+    | "truncated"
+    | "wal"
+    | "wal-partial"
+    | "wal-corrupt",
   verification: () => Promise<void>
 ) => {
   const holder = spawn(
@@ -445,32 +453,37 @@ void test("a private journal copy recovers committed usage after rollback pages 
   assert.equal(db.prepare("PRAGMA journal_mode").get()?.journal_mode, "wal");
 });
 
-void test("a locked legacy database without its matching journal uses the basic footer", async (t) => {
+void test("a clean locked legacy database with no journal or WAL shows committed usage", async (t) => {
   const source = fixture();
   const run = fixture();
   t.after(source.cleanup);
   t.after(run.cleanup);
   await source.read({ age: 31 * 60_000, used: 20 });
   await until(() => hasUsage(source.database, 20));
+  const stamp = dateLabel(source.database);
   copyLegacyDatabase(source.database, run.database);
   await withRollbackLock(run.database, "empty", async () => {
     const mainBytes = readFileSync(run.database);
     assert.ok(!existsSync(`${run.database}-journal`));
+    assert.ok(!existsSync(`${run.database}-wal`));
     sqliteBusy(run.database);
     assert.equal(hasUsage(run.database, 20), false);
     const response = await run.read({ used: 60 });
-    t.diagnostic(`Missing rollback journal: ${response.elapsed.toFixed(1)} ms`);
+    t.diagnostic(`Clean rollback lock: ${response.elapsed.toFixed(1)} ms`);
     assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
-    assert.doesNotMatch(response.text, /MiniMax|cached/u);
+    assert.match(response.text, /20\/100/u);
+    assert.ok(response.text.includes(`cached ${stamp}`), response.text);
     assert.deepEqual(run.scratch(), []);
     assert.ok(mainBytes.equals(readFileSync(run.database)));
     assert.ok(!existsSync(`${run.database}-journal`));
+    assert.ok(!existsSync(`${run.database}-wal`));
+    sqliteBusy(run.database);
     assert.equal(run.fetches(), 0);
   });
   await until(() => hasUsage(run.database, 60));
 });
 
-void test("a corrupt rollback journal cannot expose spilled usage", async (t) => {
+void test("a rollback journal with its record count through EOF recovers committed usage", async (t) => {
   const source = fixture();
   const run = fixture();
   t.after(source.cleanup);
@@ -478,15 +491,33 @@ void test("a corrupt rollback journal cannot expose spilled usage", async (t) =>
   await source.read({ age: 31 * 60_000, used: 20 });
   await until(() => hasUsage(source.database, 20));
   copyLegacyDatabase(source.database, run.database);
-  await withRollbackLock(run.database, "corrupt", async () => {
+  await withRollbackLock(run.database, "journal-to-eof", async () => {
     const journal = `${run.database}-journal`;
     const before = readFileSync(run.database);
     const companion = readFileSync(journal);
     assert.ok(before.includes(Buffer.from('"used":90')));
+    assert.equal(companion.readUInt32BE(8), 0xff_ff_ff_ff);
+    const records = companion.length - companion.readUInt32BE(20);
+    const recordSize = companion.readUInt32BE(24) + 8;
+    assert.ok(records > recordSize && records % recordSize === 0);
     sqliteBusy(run.database);
+    const control = path.join(run.home, "sqlite-journal-control.sqlite");
+    cpSync(run.database, control);
+    cpSync(journal, `${control}-journal`);
+    {
+      using db = new DatabaseSync(control);
+      const row = db.prepare("SELECT snapshot FROM usage").get();
+      assert.match(String(row?.snapshot), /"used":20/u);
+      assert.equal(
+        db.prepare("PRAGMA quick_check(1)").get()?.quick_check,
+        "ok"
+      );
+    }
     const response = await run.read({ used: 60 });
+    t.diagnostic(`Rollback through EOF: ${response.elapsed.toFixed(1)} ms`);
     assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
-    assert.doesNotMatch(response.text, /MiniMax|cached/u);
+    assert.match(response.text, /20\/100/u);
+    assert.doesNotMatch(response.text, /90\/100/u);
     assert.deepEqual(run.scratch(), []);
     assert.ok(before.equals(readFileSync(run.database)));
     assert.ok(companion.equals(readFileSync(journal)));
@@ -495,44 +526,105 @@ void test("a corrupt rollback journal cannot expose spilled usage", async (t) =>
   await until(() => hasUsage(run.database, 60));
 });
 
-void test("a first read under a busy WAL lock serves the last commit and skips uncommitted frames", async (t) => {
-  const source = fixture();
-  const run = fixture();
-  t.after(source.cleanup);
-  t.after(run.cleanup);
-  await source.read({ age: 31 * 60_000, used: 20 });
-  await until(() => hasUsage(source.database, 20));
-  copyLegacyDatabase(source.database, run.database);
-  await withRollbackLock(run.database, "wal", async () => {
-    const wal = `${run.database}-wal`;
-    const before = readFileSync(run.database);
-    const companion = readFileSync(wal);
-    assert.ok(before.includes(Buffer.from('"used":20')));
-    assert.ok(companion.includes(Buffer.from('"used":40')));
-    assert.ok(companion.includes(Buffer.from('"used":90')));
-    assert.ok(
-      !existsSync(
-        path.join(path.dirname(run.database), "usage-fallback.sqlite")
-      )
-    );
-    sqliteBusy(run.database);
-    const response = await run.read({ used: 60 });
-    t.diagnostic(`Busy WAL recovery: ${response.elapsed.toFixed(1)} ms`);
-    assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
-    assert.match(response.text, /40\/100/u);
-    assert.doesNotMatch(response.text, /20\/100|90\/100/u);
-    const other = await run.read({
-      identity: "fixture-other-account",
-      used: 61
+for (const mode of ["corrupt", "truncated"] as const) {
+  void test(`a ${mode} rollback journal cannot expose spilled usage`, async (t) => {
+    const source = fixture();
+    const run = fixture();
+    t.after(source.cleanup);
+    t.after(run.cleanup);
+    await source.read({ age: 31 * 60_000, used: 20 });
+    await until(() => hasUsage(source.database, 20));
+    copyLegacyDatabase(source.database, run.database);
+    await withRollbackLock(run.database, mode, async () => {
+      const journal = `${run.database}-journal`;
+      const before = readFileSync(run.database);
+      const companion = readFileSync(journal);
+      assert.ok(before.includes(Buffer.from('"used":90')));
+      if (mode === "truncated") {
+        const expected =
+          companion.readUInt32BE(20) +
+          companion.readUInt32BE(8) * (companion.readUInt32BE(24) + 8);
+        assert.equal(companion.length, expected - 1);
+      }
+      sqliteBusy(run.database);
+      const response = await run.read({ used: 60 });
+      assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
+      assert.doesNotMatch(response.text, /MiniMax|cached/u);
+      assert.deepEqual(run.scratch(), []);
+      assert.ok(before.equals(readFileSync(run.database)));
+      assert.ok(companion.equals(readFileSync(journal)));
+      sqliteBusy(run.database);
     });
-    assert.doesNotMatch(other.text, /MiniMax|cached/u);
-    assert.deepEqual(run.scratch(), []);
-    assert.ok(before.equals(readFileSync(run.database)));
-    assert.ok(companion.equals(readFileSync(wal)));
-    sqliteBusy(run.database);
+    await until(() => hasUsage(run.database, 60));
   });
-  await until(() => hasUsage(run.database, 60));
-});
+}
+
+for (const [mode, description] of [
+  [
+    "wal",
+    "a first read under a busy WAL lock serves the last commit and skips uncommitted frames"
+  ],
+  [
+    "wal-partial",
+    "a trailing partial WAL frame does not hide the last validated commit"
+  ],
+  [
+    "wal-corrupt",
+    "a complete corrupt WAL frame cannot expose uncommitted usage"
+  ]
+] as const) {
+  void test(description, async (t) => {
+    const source = fixture();
+    const run = fixture();
+    t.after(source.cleanup);
+    t.after(run.cleanup);
+    await source.read({ age: 31 * 60_000, used: 20 });
+    await until(() => hasUsage(source.database, 20));
+    copyLegacyDatabase(source.database, run.database);
+    await withRollbackLock(run.database, mode, async () => {
+      const wal = `${run.database}-wal`;
+      const before = readFileSync(run.database);
+      const companion = readFileSync(wal);
+      const frameSize = companion.readUInt32BE(8) + 24;
+      assert.equal(
+        (companion.length - 32) % frameSize,
+        mode === "wal-partial" ? 24 : 0
+      );
+      assert.ok(before.includes(Buffer.from('"used":20')));
+      assert.ok(companion.includes(Buffer.from('"used":40')));
+      assert.ok(companion.includes(Buffer.from('"used":90')));
+      assert.ok(
+        !existsSync(
+          path.join(path.dirname(run.database), "usage-fallback.sqlite")
+        )
+      );
+      sqliteBusy(run.database);
+      const response = await run.read({ used: 60 });
+      t.diagnostic(
+        `Busy WAL recovery (${mode}): ${response.elapsed.toFixed(1)} ms`
+      );
+      assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
+      if (mode === "wal-corrupt") {
+        assert.doesNotMatch(response.text, /MiniMax|cached/u);
+      } else {
+        assert.match(response.text, /40\/100/u);
+        assert.doesNotMatch(response.text, /20\/100|90\/100/u);
+      }
+      if (mode === "wal") {
+        const other = await run.read({
+          identity: "fixture-other-account",
+          used: 61
+        });
+        assert.doesNotMatch(other.text, /MiniMax|cached/u);
+      }
+      assert.deepEqual(run.scratch(), []);
+      assert.ok(before.equals(readFileSync(run.database)));
+      assert.ok(companion.equals(readFileSync(wal)));
+      sqliteBusy(run.database);
+    });
+    await until(() => hasUsage(run.database, 60));
+  });
+}
 
 void test("a non-busy SQLite read error uses a saved row for the same credential", async (t) => {
   const run = fixture();
