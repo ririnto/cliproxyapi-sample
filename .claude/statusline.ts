@@ -759,11 +759,10 @@ const main = async () => {
       results[index] = result;
     });
     child.unref();
-    const closed: Promise<unknown[]> = once(child, "close");
     const waitForRefresh = async () => {
       let result: unknown[] | undefined;
       try {
-        result = await closed;
+        result = await once(child, "close");
       } catch {
         if (process.env.STATUSLINE_DEBUG === "1") {
           console.error("[statusline] provider usage collection unavailable");
