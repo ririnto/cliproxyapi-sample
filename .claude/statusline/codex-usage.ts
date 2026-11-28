@@ -314,27 +314,29 @@ export const fetchUsage = async (
   const selected = explicit
     ? { accountId: auth.accountId, token: explicit }
     : (auth.codex ?? auth.openCode);
-  if (selected === undefined || selected.token === "") {
-    return null;
+  let snapshot: Snapshot | null | undefined = null;
+  if (selected !== undefined && selected.token !== "") {
+    const { onCachedUsage } = options;
+    snapshot = await withUsageCache(
+      "chatgpt",
+      { accountId: selected.accountId, token: selected.token },
+      onCachedUsage === undefined
+        ? options
+        : {
+            ...options,
+            onCachedUsage: (key, cached) => {
+              onCachedUsage(
+                key,
+                cached === null
+                  ? null
+                  : preserveNativeQuotaDeduplication(cached)
+              );
+            }
+          },
+      async (fetchOptions) =>
+        await usageSnapshot(selected, fetchOptions, requestJson)
+    );
   }
-  const { onCachedUsage } = options;
-  const snapshot = await withUsageCache(
-    "chatgpt",
-    { accountId: selected.accountId, token: selected.token },
-    onCachedUsage === undefined
-      ? options
-      : {
-          ...options,
-          onCachedUsage: (key, cached) => {
-            onCachedUsage(
-              key,
-              cached === null ? null : preserveNativeQuotaDeduplication(cached)
-            );
-          }
-        },
-    async (fetchOptions) =>
-      await usageSnapshot(selected, fetchOptions, requestJson)
-  );
   return snapshot === null || snapshot === undefined
     ? null
     : preserveNativeQuotaDeduplication(snapshot);

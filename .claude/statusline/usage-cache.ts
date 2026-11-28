@@ -266,13 +266,13 @@ const readCommittedUsage = (
     }
     return snapshot;
   } catch (error) {
-    if (sqliteErrorCode(error) === 5) {
-      const recovered = recoverLockedUsage(file, (db) =>
-        readSnapshot(readRow(db, key), now, maxAge)
-      );
-      return recovered ?? readFallbackUsage(file, key, now, maxAge);
-    }
-    return readFallbackUsage(file, key, now, maxAge);
+    return (
+      (sqliteErrorCode(error) === 5
+        ? recoverLockedUsage(file, (db) =>
+            readSnapshot(readRow(db, key), now, maxAge)
+          )
+        : null) ?? readFallbackUsage(file, key, now, maxAge)
+    );
   }
 };
 
@@ -542,28 +542,29 @@ const cacheUsage = async <T>(
     deadline: codex ? backgroundDeadline : performance.now() + contentionWait,
     interval
   });
-  if (!prior.claimed) {
-    return cached;
+  let refreshed: Snapshot | null = null;
+  if (prior.claimed) {
+    const { snapshot, retryAt } = await fetchUsage(options, fetchSnapshot);
+    const fetchedAt = nowValue(options.now);
+    const nextAttemptAt = Math.max(fetchedAt + ttl, retryAt);
+    const result = await retryBusy(
+      () =>
+        finishRefresh(
+          file,
+          key,
+          token,
+          fetchedAt,
+          nextAttemptAt,
+          snapshot,
+          maxAge,
+          codex
+        ),
+      codex ? backgroundDeadline : performance.now() + contentionWait,
+      interval
+    );
+    refreshed = result.snapshot;
   }
-  const { snapshot, retryAt } = await fetchUsage(options, fetchSnapshot);
-  const fetchedAt = nowValue(options.now);
-  const nextAttemptAt = Math.max(fetchedAt + ttl, retryAt);
-  const result = await retryBusy(
-    () =>
-      finishRefresh(
-        file,
-        key,
-        token,
-        fetchedAt,
-        nextAttemptAt,
-        snapshot,
-        maxAge,
-        codex
-      ),
-    codex ? backgroundDeadline : performance.now() + contentionWait,
-    interval
-  );
-  return result.snapshot ?? cached;
+  return refreshed ?? cached;
 };
 
 export const withUsageCache: UsageRuntime["withUsageCache"] = async (...args) =>

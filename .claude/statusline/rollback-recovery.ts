@@ -437,6 +437,7 @@ export const recoverLockedUsage = <T>(
 ): T | null => {
   const deadline = performance.now() + copyBudgetMs;
   let directory: string | null = null;
+  let usage: T | null = null;
   try {
     const capture = captureRecovery(file, deadline);
     if (capture !== null && performance.now() < deadline) {
@@ -458,7 +459,7 @@ export const recoverLockedUsage = <T>(
           performance.now() < deadline
         ) {
           using db = new DatabaseSync(copy, { readOnly: true, timeout: 0 });
-          return read(db);
+          usage = read(db);
         }
       }
     }
@@ -469,5 +470,5 @@ export const recoverLockedUsage = <T>(
       rmSync(directory, { recursive: true, force: true });
     }
   }
-  return null;
+  return usage;
 };
