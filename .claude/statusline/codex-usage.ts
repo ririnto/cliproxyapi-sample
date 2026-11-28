@@ -300,12 +300,12 @@ const preserveNativeQuotaDeduplication = (snapshot: Snapshot): Snapshot => {
 /**
  * @param {UsageOptions} options Lookup options.
  * @param {UsageRuntime} runtime Host-provided usage helpers.
- * @returns {Promise<Snapshot | undefined>} Usage snapshot.
+ * @returns {Promise<Snapshot | null>} Usage snapshot.
  */
 export const fetchUsage = async (
   options: UsageOptions,
   { withUsageCache, requestJson }: UsageRuntime
-): Promise<Snapshot | undefined> => {
+): Promise<Snapshot | null> => {
   const auth = await chatgptAuth(options);
   const explicit =
     typeof options.credential === "string" && options.credential !== ""
@@ -314,28 +314,30 @@ export const fetchUsage = async (
   const selected = explicit
     ? { accountId: auth.accountId, token: explicit }
     : (auth.codex ?? auth.openCode);
-  if (selected === undefined || selected.token === "") {
-    return undefined;
+  let snapshot: Snapshot | null | undefined = null;
+  if (selected !== undefined && selected.token !== "") {
+    const { onCachedUsage } = options;
+    snapshot = await withUsageCache(
+      "chatgpt",
+      { accountId: selected.accountId, token: selected.token },
+      onCachedUsage === undefined
+        ? options
+        : {
+            ...options,
+            onCachedUsage: (key, cached) => {
+              onCachedUsage(
+                key,
+                cached === null
+                  ? null
+                  : preserveNativeQuotaDeduplication(cached)
+              );
+            }
+          },
+      async (fetchOptions) =>
+        await usageSnapshot(selected, fetchOptions, requestJson)
+    );
   }
-  const { onCachedUsage } = options;
-  const snapshot = await withUsageCache(
-    "chatgpt",
-    { accountId: selected.accountId, token: selected.token },
-    onCachedUsage === undefined
-      ? options
-      : {
-          ...options,
-          onCachedUsage: (key, cached) => {
-            onCachedUsage(
-              key,
-              cached === null ? null : preserveNativeQuotaDeduplication(cached)
-            );
-          }
-        },
-    async (fetchOptions) =>
-      await usageSnapshot(selected, fetchOptions, requestJson)
-  );
-  return snapshot === undefined
-    ? undefined
+  return snapshot === null || snapshot === undefined
+    ? null
     : preserveNativeQuotaDeduplication(snapshot);
 };

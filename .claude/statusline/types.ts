@@ -70,7 +70,7 @@ export interface UsageRuntime {
     credentialIdentity: unknown,
     options: UsageOptions,
     fetchSnapshot: (options: UsageOptions) => T | Promise<T>
-  ) => Promise<T | Snapshot | undefined>;
+  ) => Promise<T | Snapshot | null>;
   requestJson: (
     url: string,
     headers: Record<string, string>,

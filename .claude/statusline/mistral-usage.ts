@@ -1,12 +1,21 @@
 import { setTimeout as delay } from "node:timers/promises";
 
+import type {
+  Fetch,
+  JsonRecord,
+  Metric,
+  Snapshot,
+  UsageOptions,
+  UsageRuntime
+} from "./types.ts";
+
 const BUDGET_URL = "https://api.mistral.ai/v1/billing/budget";
 
 /**
  * @param {unknown} value Value to validate.
- * @returns {value is import("./types.ts").JsonRecord} Whether the value has the required shape.
+ * @returns {value is JsonRecord} Whether the value has the required shape.
  */
-const isRecord = (value: unknown): value is import("./types.ts").JsonRecord =>
+const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
@@ -29,16 +38,16 @@ const nowValue = (value: unknown) => {
 /**
  * @param {string} url Input value.
  * @param {Record<string, string>} headers Input value.
- * @param {import("./types.ts").Fetch} fetchFunction Input value.
+ * @param {Fetch} fetchFunction Input value.
  * @param {(() => void) | undefined} onUsageError Input value.
- * @returns {Promise<import("./types.ts").JsonRecord | null>} Validated record.
+ * @returns {Promise<JsonRecord | null>} Validated record.
  */
 const requestJson = async (
   url: string,
   headers: Record<string, string>,
-  fetchFunction: import("./types.ts").Fetch,
+  fetchFunction: Fetch,
   onUsageError: (() => void) | undefined
-): Promise<import("./types.ts").JsonRecord | null> => {
+): Promise<JsonRecord | null> => {
   const controller = new AbortController();
   const timeout = setTimeout(() => {
     controller.abort();
@@ -90,13 +99,13 @@ const requestJson = async (
  * @param {string} label Budget label.
  * @param {unknown} budget Untrusted provider budget.
  * @param {number} now Current timestamp.
- * @returns {import("./types.ts").Metric | undefined} Normalized budget.
+ * @returns {Metric | undefined} Normalized budget.
  */
 const budgetMetric = (
   label: string,
   budget: unknown,
   now: number
-): import("./types.ts").Metric | undefined => {
+): Metric | undefined => {
   const resetAt = Date.parse(
     isRecord(budget) && typeof budget.reset_at === "string"
       ? budget.reset_at
@@ -116,12 +125,12 @@ const budgetMetric = (
 
 /**
  * Fetch and normalize the Mistral API and Vibe budgets.
- * @param {import("./types.ts").UsageOptions} [options] Input value.
- * @returns {Promise<import("./types.ts").Snapshot|undefined>} Result.
+ * @param {UsageOptions} [options] Input value.
+ * @returns {Promise<Snapshot | undefined>} Result.
  */
 const fetchUsageUncached = async (
-  options: import("./types.ts").UsageOptions = {}
-): Promise<import("./types.ts").Snapshot | undefined> => {
+  options: UsageOptions = {}
+): Promise<Snapshot | undefined> => {
   const credential =
     typeof options.credential === "string" ? options.credential : "";
   const budget = await requestJson(
@@ -147,14 +156,14 @@ const fetchUsageUncached = async (
 };
 
 /**
- * @param {import("./types.ts").UsageOptions} options Lookup options.
- * @param {Pick<import("./types.ts").UsageRuntime, "withUsageCache">} runtime Host-provided usage helpers.
- * @returns {Promise<import("./types.ts").Snapshot | undefined> | undefined} Usage when a credential is available.
+ * @param {UsageOptions} options Lookup options.
+ * @param {Pick<UsageRuntime, "withUsageCache">} runtime Host-provided usage helpers.
+ * @returns {Promise<Snapshot | null | undefined> | undefined} Usage when a credential is available.
  */
 export const fetchUsage = (
-  options: import("./types.ts").UsageOptions,
-  { withUsageCache }: Pick<import("./types.ts").UsageRuntime, "withUsageCache">
-): Promise<import("./types.ts").Snapshot | undefined> | undefined => {
+  options: UsageOptions,
+  { withUsageCache }: Pick<UsageRuntime, "withUsageCache">
+): Promise<Snapshot | null | undefined> | undefined => {
   const credential =
     typeof options.credential === "string" ? options.credential : "";
   return credential

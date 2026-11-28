@@ -7,7 +7,8 @@
 - Make reversible decisions within scope and continue past unrelated changes.
   If a step is blocked, try another permitted route and carry on with independent work.
   Ask when a decision would change the scope or requires the user's authorization.
-- Proceed without asking again on hooks and permission prompts that fall within the user-authorized task, provided the host allows delegated approval.
+- All hooks and permissions within the user-authorized task are already approved where the host permits delegated approval.
+  Proceed without asking again in those cases.
   Hand off prompts involving secrets, sign-in, permissions outside the task, or changes to sharing or public visibility.
   Never bypass required human approval, hook trust, or security controls.
 - Verify the result through the interface the user relies on.
