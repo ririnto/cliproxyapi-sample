@@ -7,7 +7,10 @@ import { setTimeout as delayMs } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 
 import type { UsageRuntime } from "./statusline/types.ts";
-import { withUsageCache } from "./statusline/usage-cache.ts";
+import {
+  CODEX_CONTENTION_WAIT_MS,
+  withCodexUsageCache
+} from "./statusline/usage-cache.ts";
 
 /**
  * @param {unknown} value Candidate JSON object.
@@ -192,7 +195,7 @@ const requestJson: UsageRuntime["requestJson"] = async (
   }
 };
 
-const usageRuntime = { withUsageCache, requestJson };
+const usageRuntime = { withUsageCache: withCodexUsageCache, requestJson };
 
 /**
  * @param {Record<string, unknown>} metric Normalized provider metric.
@@ -887,7 +890,7 @@ const runServer = async () => {
 
 if (process.argv[2] === "--refresh-usage") {
   process.on("error", reportAddonFailure);
-  setTimeout(() => process.exit(1), 20_000).unref();
+  setTimeout(() => process.exit(1), CODEX_CONTENTION_WAIT_MS + 20_000).unref();
   await collectAddons();
 } else {
   await runServer();
