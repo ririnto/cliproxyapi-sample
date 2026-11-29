@@ -21,6 +21,9 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import { fetchUsage } from "../.claude/statusline/codex-usage.ts";
+import { withCodexUsageCache } from "../.claude/statusline/usage-cache.ts";
+
 const entry = new URL("../.codex/statusline.ts", import.meta.url);
 const modules = new URL("../.codex/statusline/", import.meta.url);
 const provider = new URL("fixtures/statusline-provider.ts", import.meta.url);
@@ -294,6 +297,59 @@ const dateLabel = (database: string) => {
   const at = new Date(Number(row?.fetched_at));
   return `${at.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 };
+
+for (const account of ["custom", "default"]) {
+  void test(`Codex usage reads the ${account} home account`, async (t) => {
+    const home = mkdtempSync(path.join(tmpdir(), "codex-usage-auth-"));
+    t.after(() => {
+      rmSync(home, { force: true, recursive: true });
+    });
+    const codexHome = path.join(home, "custom-codex");
+    for (const [name, directory] of Object.entries({
+      custom: codexHome,
+      default: path.join(home, ".codex")
+    })) {
+      mkdirSync(directory);
+      writeFileSync(
+        path.join(directory, "auth.json"),
+        JSON.stringify({
+          tokens: { access_token: `fixture-token-${name}`, account_id: name }
+        })
+      );
+    }
+    t.mock.property(
+      process,
+      "env",
+      account === "custom" ? { CODEX_HOME: codexHome } : {}
+    );
+
+    const snapshot = await fetchUsage(
+      { cache: false, home },
+      {
+        requestJson: async (url, headers) => {
+          assert.equal(url, "https://chatgpt.com/backend-api/wham/usage");
+          assert.ok(
+            headers.Authorization === `Bearer fixture-token-${account}`,
+            "usage request uses the selected account's token"
+          );
+          assert.ok(
+            headers["ChatGPT-Account-ID"] === account,
+            "usage request uses the selected account ID"
+          );
+          const response = Response.json({
+            plan_type: "plus",
+            rate_limit: { primary_window: { used_percent: 25 } }
+          });
+          const payload: unknown = await response.json();
+          assert.ok(isRecord(payload));
+          return { payload, status: response.status };
+        },
+        withUsageCache: withCodexUsageCache
+      }
+    );
+    assert.equal(snapshot?.groups[0]?.label, "ChatGPT (Plus)");
+  });
+}
 
 void test("slow fetch with an empty cache returns the basic footer and saves later", async (t) => {
   const run = fixture();

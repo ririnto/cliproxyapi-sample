@@ -108,8 +108,14 @@ const readOpenCodeOpenAiAuth = (data: unknown) => {
  */
 const chatgptAuth = async (options: UsageOptions) => {
   const home = options.home ?? homedir();
+  const codexHome = process.env.CODEX_HOME ?? "";
   const codex = readChatgptAuth(
-    await readJson(path.join(home, ".codex", "auth.json"))
+    await readJson(
+      path.join(
+        codexHome === "" ? path.join(home, ".codex") : codexHome,
+        "auth.json"
+      )
+    )
   );
   const openCode = readOpenCodeOpenAiAuth(
     await readJson(path.join(home, ".local", "share", "opencode", "auth.json"))
