@@ -35,68 +35,45 @@ const snapshot = (
     : undefined;
 };
 
-/**
- * @param {string} label Window.
- * @param {unknown} used Usage.
- * @param {unknown} total Total.
- * @param {number} resetsInMs Reset delay.
- * @returns {import("./types.ts").Metric | undefined} Normalized metric.
- */
 const usageMetric = (
   label: string,
-  used: unknown,
   total: unknown,
-  resetsInMs: number
+  remaining: unknown,
+  resetsInMs: unknown
 ): import("./types.ts").Metric | undefined =>
-  isFiniteNumber(used) && isFiniteNumber(total) && used >= 0 && total >= 0
+  typeof total === "number" &&
+  Number.isSafeInteger(total) &&
+  typeof remaining === "number" &&
+  Number.isSafeInteger(remaining) &&
+  remaining >= 0 &&
+  remaining <= total
     ? {
         label,
-        resetsInMs: Math.max(0, resetsInMs || 0),
+        resetsInMs: isFiniteNumber(resetsInMs) ? Math.max(0, resetsInMs) : 0,
         total,
         type: "usage",
-        used
+        used: total - remaining
       }
     : undefined;
 
 /**
  * @param {import("./types.ts").JsonRecord} model Valid model record.
  */
-const usageSnapshot = (model: import("./types.ts").JsonRecord) => {
-  const intervalTotal = isFiniteNumber(model.current_interval_total_count)
-    ? Math.max(0, model.current_interval_total_count)
-    : 0;
-  const weeklyTotal = isFiniteNumber(model.current_weekly_total_count)
-    ? Math.max(0, model.current_weekly_total_count)
-    : 0;
-  return snapshot([
+const usageSnapshot = (model: import("./types.ts").JsonRecord) =>
+  snapshot([
     usageMetric(
       "5h",
-      Math.max(
-        0,
-        intervalTotal -
-          (isFiniteNumber(model.current_interval_usage_count)
-            ? model.current_interval_usage_count
-            : 0)
-      ),
-      intervalTotal,
-      isFiniteNumber(model.remains_time) ? Math.max(0, model.remains_time) : 0
+      model.current_interval_total_count,
+      model.current_interval_usage_count,
+      model.remains_time
     ),
     usageMetric(
       "7d",
-      Math.max(
-        0,
-        weeklyTotal -
-          (isFiniteNumber(model.current_weekly_usage_count)
-            ? model.current_weekly_usage_count
-            : 0)
-      ),
-      weeklyTotal,
-      isFiniteNumber(model.weekly_remains_time)
-        ? Math.max(0, model.weekly_remains_time)
-        : 0
+      model.current_weekly_total_count,
+      model.current_weekly_usage_count,
+      model.weekly_remains_time
     )
   ]);
-};
 
 /**
  * Fetch and normalize MiniMax coding plan usage.

@@ -34,13 +34,12 @@ const stateKey = "com.openai/codex-statusline-state";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
-interface Scenario {
+type Scenario = {
   age?: number;
   delay?: number;
   identity?: string;
   scratchFailure?: boolean;
-  used: number;
-}
+} & ({ used: number } | { quota: Record<string, unknown> });
 
 const fixture = () => {
   const home = mkdtempSync(path.join(tmpdir(), "codex-statusline-"));
@@ -67,7 +66,14 @@ const fixture = () => {
           FIXTURE_LOG: log,
           FIXTURE_AGE: String(scenario.age ?? 0),
           FIXTURE_DELAY: String(scenario.delay ?? 0),
-          FIXTURE_USED: String(scenario.used),
+          FIXTURE_QUOTA: JSON.stringify(
+            "quota" in scenario
+              ? scenario.quota
+              : {
+                  current_interval_total_count: 100,
+                  current_interval_usage_count: 100 - scenario.used
+                }
+          ),
           FIXTURE_SCRATCH_FAILURE: scenario.scratchFailure === true ? "1" : "0"
         },
         stdio: ["pipe", "pipe", "inherit"]
@@ -98,13 +104,18 @@ const fixture = () => {
       assert.ok(isRecord(init.serverInfo));
       assert.equal(init.serverInfo.name, "statusline");
       const start = performance.now();
-      const result = await request(2, "resources/read", {
+      const params = {
         uri,
         _meta: {
           [stateKey]: { thread: { model: { display_name: "Fixture Model" } } }
         }
-      });
+      };
+      let result = await request(2, "resources/read", params);
       const elapsed = performance.now() - start;
+      if ("quota" in scenario) {
+        await until(() => events().some((event) => event.startsWith("exit ")));
+        result = await request(3, "resources/read", params);
+      }
       assert.ok(Array.isArray(result.contents));
       const contents: unknown[] = result.contents;
       const [content] = contents;
@@ -348,6 +359,47 @@ for (const account of ["custom", "default"]) {
       }
     );
     assert.equal(snapshot?.groups[0]?.label, "ChatGPT (Plus)");
+  });
+}
+
+for (const { name, quota, shown, omitted } of [
+  {
+    name: "shows the weekly window when the 5-hour remaining count is missing",
+    quota: {
+      current_interval_total_count: 100,
+      current_weekly_total_count: 200,
+      current_weekly_usage_count: 150
+    },
+    shown: /7d 50\/200/u,
+    omitted: /5h|100\/100/u
+  },
+  {
+    name: "shows reported 5-hour usage when weekly counts are missing",
+    quota: {
+      current_interval_total_count: 100,
+      current_interval_usage_count: 80
+    },
+    shown: /5h 20\/100/u,
+    omitted: /7d|0\/0/u
+  },
+  {
+    name: "omits a weekly window with a negative remaining count",
+    quota: {
+      current_interval_total_count: 100,
+      current_interval_usage_count: 80,
+      current_weekly_total_count: 200,
+      current_weekly_usage_count: -1
+    },
+    shown: /5h 20\/100/u,
+    omitted: /7d/u
+  }
+]) {
+  void test(`MiniMax quota ${name}`, async (t) => {
+    const run = fixture();
+    t.after(run.cleanup);
+    const { text } = await run.read({ quota });
+    assert.match(text, shown);
+    assert.doesNotMatch(text, omitted);
   });
 }
 

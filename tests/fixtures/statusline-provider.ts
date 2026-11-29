@@ -59,9 +59,8 @@ globalThis.fetch = async (url, options) => {
     model_remains: [
       {
         model_name: "MiniMax-M*",
-        current_interval_total_count: 100,
-        current_interval_usage_count: 100 - Number(process.env.FIXTURE_USED),
-        remains_time: 10_000_000
+        remains_time: 10_000_000,
+        ...JSON.parse(process.env.FIXTURE_QUOTA ?? "{}")
       }
     ]
   });
