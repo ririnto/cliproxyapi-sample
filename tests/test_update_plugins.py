@@ -123,8 +123,10 @@ class UpdatePluginsTest(unittest.TestCase):
             timeout=20,
         )
         self.assertTrue(report.is_file(), result.stderr)
-        rows = json.loads(report.read_text())["results"]
-        return result.returncode, [(r["stage"], r["target"], r["status"]) for r in rows]
+        return result.returncode, [
+            (r["stage"], r["target"], r["status"])
+            for r in json.loads(report.read_text())["results"]
+        ]
 
     def configure_claude(self, rows, markets=("market",), enabled=None):
         (self.claude / "settings.json").write_text(json.dumps({
