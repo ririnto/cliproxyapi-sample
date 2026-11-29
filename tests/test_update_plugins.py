@@ -47,7 +47,11 @@ elif args[:2] in (["plugin", "update"], ["plugin", "add"]):
     plugin = args[2]
     with (home / "updates").open("a") as log:
         log.write(plugin + "\n")
-    if plugin in {"unverified@market", "transient@local"}:
+    if plugin == "retry@market" and not state.get("retry_failed"):
+        state["retry_failed"] = True
+        state_file.write_text(json.dumps(state))
+        response = {"outcome": "error"}
+    elif plugin in {"unverified@market", "transient@local"}:
         if tool == "codex":
             state["retry_inventory"] = 2
             state_file.write_text(json.dumps(state))
@@ -56,14 +60,16 @@ elif args[:2] in (["plugin", "update"], ["plugin", "add"]):
         name, _, market = plugin.rpartition("@")
         path = home / "plugins" / "cache" / market / name / "2.0.0"
         path.mkdir()
-        key = "id" if tool == "claude" else "pluginId"
-        path_key = "installPath" if tool == "claude" else "installedPath"
         row = next(
             row
             for row in state["rows"]
-            if row[key] == plugin and (tool == "codex" or row["scope"] == "user")
+            if row["id" if tool == "claude" else "pluginId"] == plugin
+            and (tool == "codex" or row["scope"] == "user")
         )
-        row.update(version="2.0.0", **{path_key: str(path)})
+        row.update(
+            version="2.0.0",
+            **{"installPath" if tool == "claude" else "installedPath": str(path)},
+        )
         state_file.write_text(json.dumps(state))
         response = {
             "pluginId": plugin,
@@ -186,7 +192,11 @@ class UpdatePluginsTest(unittest.TestCase):
         rows = []
         caches = {}
         for plugin in (
-            "pruned@market", "unverified@market", "incomplete@market", "ignored@broken"
+            "pruned@market",
+            "retry@market",
+            "unverified@market",
+            "incomplete@market",
+            "ignored@broken",
         ):
             name, _, market = plugin.rpartition("@")
             cache = self.claude / "plugins" / "cache" / market / name
@@ -229,6 +239,16 @@ class UpdatePluginsTest(unittest.TestCase):
         self.assertEqual((self.codex / "updates").read_text().splitlines(), ["transient@local"])
         attempts = (self.claude / "updates").read_text().splitlines()
         self.assertEqual(attempts.count("pruned@market"), 1)
+        self.assertEqual(attempts.count("retry@market"), 2)
+        self.assertEqual(
+            [
+                status
+                for stage, target, status in rows
+                if (stage, target) == ("update", "retry@market")
+            ],
+            ["retry", "completed", "verified"],
+        )
+        self.assertTrue((caches["retry@market"] / "2.0.0").is_dir())
         self.assertEqual(attempts.count("unverified@market"), 2)
         self.assertNotIn("ignored@broken", attempts)
         self.assertIn(("registry", "pruned@market", "unregistered"), rows)
