@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,7 +27,14 @@ class Result:
     log: Path
 
 
-def sync_repo(repo: str, project: str, log: Path, stop: threading.Event) -> Result:
+def sync_repo(
+    repo: str,
+    project: str,
+    log: Path,
+    stop: threading.Event,
+    repo_locks: defaultdict[tuple[int, int], threading.Lock],
+    repo_locks_guard: threading.Lock,
+) -> Result:
     def git(*args: str, capture: bool = False) -> tuple[int, str]:
         with log.open("ab") as output:
             process = subprocess.Popen(
@@ -39,7 +47,7 @@ def sync_repo(repo: str, project: str, log: Path, stop: threading.Event) -> Resu
             while True:
                 try:
                     stdout, _ = process.communicate(timeout=0.2)
-                    return process.returncode, os.fsdecode(stdout or b"").rstrip("\n")
+                    return process.returncode, os.fsdecode(stdout or b"").removesuffix("\n")
                 except subprocess.TimeoutExpired:
                     if stop.is_set():
                         if os.name == "posix":
@@ -52,35 +60,42 @@ def sync_repo(repo: str, project: str, log: Path, stop: threading.Event) -> Resu
                         process.communicate()
                         return 1, ""
 
-    code, remotes = git("remote", capture=True)
+    code, common_dir = git("rev-parse", "--git-common-dir", capture=True)
     if code:
         return Result(repo, project, "FAILED", "", "", log)
-    if "origin" not in remotes.split("\n"):
-        return Result(repo, project, "SKIPPED (no origin)", "", "", log)
-    before_code, before = git("rev-parse", "--verify", "-q", "HEAD", capture=True)
-    if before_code:
-        before = "none"
-    for phase, command in (
-        ("FETCH", ("fetch", "--all", "--prune")),
-        ("PULL", ("pull", "--ff-only")),
-    ):
-        if stop.is_set():
-            return Result(repo, project, "FAILED", before, "", log)
-        print(f"[{phase}] {repo}", file=sys.stderr, flush=True)
-        code, _ = git(*command)
+    common_dir_stat = (Path(repo) / common_dir).stat()
+    with repo_locks_guard:
+        repo_lock = repo_locks[(common_dir_stat.st_dev, common_dir_stat.st_ino)]
+    with repo_lock:
+        code, remotes = git("remote", capture=True)
+        if code:
+            return Result(repo, project, "FAILED", "", "", log)
+        if "origin" not in remotes.split("\n"):
+            return Result(repo, project, "SKIPPED (no origin)", "", "", log)
+        before_code, before = git("rev-parse", "--verify", "-q", "HEAD", capture=True)
+        if before_code:
+            before = "none"
+        for phase, command in (
+            ("FETCH", ("fetch", "--all", "--prune")),
+            ("PULL", ("pull", "--ff-only")),
+        ):
+            if stop.is_set():
+                return Result(repo, project, "FAILED", before, "", log)
+            print(f"[{phase}] {repo}", file=sys.stderr, flush=True)
+            code, _ = git(*command)
+            if code:
+                return Result(repo, project, "FAILED", before, "", log)
+        code, after = git("rev-parse", "--verify", "HEAD", capture=True)
         if code:
             return Result(repo, project, "FAILED", before, "", log)
-    code, after = git("rev-parse", "--verify", "HEAD", capture=True)
-    if code:
-        return Result(repo, project, "FAILED", before, "", log)
-    return Result(
-        repo,
-        project,
-        "UP-TO-DATE" if before == after else "UPDATED",
-        before,
-        after,
-        log,
-    )
+        return Result(
+            repo,
+            project,
+            "UP-TO-DATE" if before == after else "UPDATED",
+            before,
+            after,
+            log,
+        )
 
 
 def main() -> int:
@@ -113,7 +128,7 @@ def main() -> int:
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     try:
         found = subprocess.run(
-            (fd, "-H", "-s", "-t", "d", "-g", ".git", "--prune", "-0"),
+            (fd, "-H", "-s", "-t", "d", "-t", "f", "-g", ".git", "--prune", "-0"),
             cwd=root,
             env=env,
             stdout=subprocess.PIPE,
@@ -145,6 +160,8 @@ def main() -> int:
         flush=True,
     )
     results = []
+    repo_locks = defaultdict(threading.Lock)
+    repo_locks_guard = threading.Lock()
     try:
         with tempfile.TemporaryDirectory(prefix="git-sync-") as tmp:
             executor = concurrent.futures.ThreadPoolExecutor(max_workers=int(jobs))
@@ -155,7 +172,13 @@ def main() -> int:
                     project = "root" if repo == "." else relative.split("/", 1)[0]
                     futures[
                         executor.submit(
-                            sync_repo, repo, project, Path(tmp) / str(index), stop
+                            sync_repo,
+                            repo,
+                            project,
+                            Path(tmp) / str(index),
+                            stop,
+                            repo_locks,
+                            repo_locks_guard,
                         )
                     ] = (repo, project)
                 for completed, future in enumerate(
