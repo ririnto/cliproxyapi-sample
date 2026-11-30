@@ -63,7 +63,7 @@ const percentageMetric = (
   percentage: unknown,
   resetsInMs: number
 ): Metric | undefined =>
-  isFiniteNumber(percentage) && percentage >= 0 && percentage <= 100
+  isFiniteNumber(percentage) && percentage >= 0
     ? {
         label,
         percentage,
