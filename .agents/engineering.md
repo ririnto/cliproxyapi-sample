@@ -30,10 +30,8 @@ Prefer existing code, platform features, and installed dependencies.
 Add custom code or packages only when existing options are insufficient.
 Prefer maintained libraries when they reduce complexity or improve reliability.
 Add abstractions only for a stated requirement or a second real caller.
-Use named regex capture groups and name-based access instead of ordinal
-capture extraction, including full-match extraction.
-Subject to configured lint, inline single-use variables and keep
-single-use logic inline.
+Access regex captures by name, including the full match.
+Inline single-use variables and logic when lint permits.
 Replace obsolete interfaces with their consumers, and remove superseded paths.
 
 ## Preserve checks
@@ -43,26 +41,25 @@ Do not disable lint rules, add suppressions, or weaken checks to pass a change.
 ## Measure and report performance
 
 Write the intended claim before measuring.
-Lead with the verdict: faster, slower, no measurable difference, or inconclusive.
-Include the following with the measured number:
+Open with one verdict: faster, slower, no measurable difference, or inconclusive.
+Report the following with the measured number.
 
 - Unit
 - Run count
 - Range
 - The limiter that explains the result
-Use production-representative settings and data, and check results against
-physical limits.
+
+Use settings and data that represent production.
+Check results against physical limits.
 Count failures and verify that outputs are correct.
 Confirm that the work ran inside the timed region.
-For comparisons, alternate at least five runs per side and report the median and
-range.
+For comparisons, alternate at least five runs per side and report the median and range.
 Treat a difference smaller than run-to-run variation as no measurable difference.
 Measure the end-to-end path a user waits on with realistic data and concurrency.
 Report each micro result as a share of that path.
-Call a comparison inconclusive if a side is untuned or correctness, timed work,
-or the limiter cannot be established.
-For a requested one-run ballpark, check failures, correctness, and timed work,
-and say it is one run.
+Call a comparison inconclusive if either side is untuned or you cannot establish correctness, timed work, or the limiter.
+For a requested estimate from one run, check failures, correctness, and timed work.
+Report that you ran it once.
 
 ## Extend tests for behavior
 

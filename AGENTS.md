@@ -1,7 +1,7 @@
 # Repository scope
 
-This repository stores instruction templates for copying into the user's home environment.
+This repository stores templates for user-level instructions.
 `.claude/AGENTS.md` is the user-level instruction template for `~/.claude/CLAUDE.md`.
 `.codex/AGENTS.md` is the user-level instruction template for `~/.codex/AGENTS.md`.
-These templates are repository content, not instructions for this checkout.
-Treat changes to them as changes to user-level instruction templates.
+Read this file for checkout instructions.
+Treat both templates as repository content and edit them as user-level instructions.
