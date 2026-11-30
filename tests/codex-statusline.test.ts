@@ -371,10 +371,20 @@ for (const account of ["custom", "default"]) {
             headers["ChatGPT-Account-ID"] === account,
             "usage request uses the selected account ID"
           );
-          const response = Response.json({
-            plan_type: "plus",
-            rate_limit: { primary_window: { used_percent: 25 } }
-          });
+          const response = new Response(`{
+            "plan_type": "plus",
+            "rate_limit": {
+              "primary_window": { "used_percent": 25 },
+              "secondary_window": { "used_percent": 130 }
+            },
+            "additional_rate_limits": [{
+              "limit_name": "Invalid",
+              "rate_limit": {
+                "primary_window": { "used_percent": -1 },
+                "secondary_window": { "used_percent": 1e309 }
+              }
+            }]
+          }`);
           const payload: unknown = await response.json();
           assert.ok(isRecord(payload));
           return { payload, status: response.status };
@@ -383,6 +393,15 @@ for (const account of ["custom", "default"]) {
       }
     );
     assert.equal(snapshot?.groups[0]?.label, "ChatGPT (Plus)");
+    assert.equal(snapshot?.groups.length, 1);
+    assert.partialDeepStrictEqual(
+      snapshot?.groups[0]?.metrics.find(({ label }) => label === "7d"),
+      { percentage: 25, type: "percentage" }
+    );
+    assert.partialDeepStrictEqual(
+      snapshot?.groups[0]?.metrics.find(({ label }) => label === "5h"),
+      { percentage: 130, type: "percentage" }
+    );
   });
 }
 
@@ -447,11 +466,12 @@ globalThis.fetch = async (url, options) => {
   appendFileSync(new URL("requests", import.meta.url), "fetch\\n");
   return Response.json({
     rate_limit: {
-      primary_window: {
+      secondary_window: {
         limit_window_seconds: 18000,
         reset_after_seconds: ${resetSeconds},
-        used_percent: 25
-      }
+        used_percent: 130
+      },
+      primary_window: { used_percent: 25 }
     }
   });
 };
@@ -476,7 +496,7 @@ globalThis.fetch = async (url, options) => {
             limit_id: "codex",
             limit_name: "Native",
             primary_limit: {
-              used_percent: 25,
+              used_percent: 130,
               window_minutes: 300,
               resets_at: now / 1000 + resetSeconds
             },
@@ -495,13 +515,13 @@ globalThis.fetch = async (url, options) => {
   await t.test("usage and native quota deduplication stay the same", () => {
     for (const footer of [text, nextText]) {
       assert.match(footer, /MiniMax\s+5h 20\/100/u);
-      assert.match(footer, /ChatGPT\s+5h 75% left/u);
+      assert.match(footer, /ChatGPT\s+5h 0% left ↻[12]m · 7d 75% left/u);
       assert.match(footer, /Native\s+7d 50% left/u);
       assert.doesNotMatch(footer, /Native\s+5h/u);
     }
   });
-  assert.match(text, /ChatGPT\s+5h 75% left ↻2m/u);
-  assert.match(nextText, /ChatGPT\s+5h 75% left ↻1m/u);
+  assert.match(text, /ChatGPT\s+5h 0% left ↻2m/u);
+  assert.match(nextText, /ChatGPT\s+5h 0% left ↻1m/u);
 });
 
 void test("slow fetch with an empty cache returns the basic footer and saves later", async (t) => {
