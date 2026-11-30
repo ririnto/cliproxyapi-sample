@@ -6,13 +6,14 @@ import { stringify } from "smol-toml";
 
 import settings from "./generation.json" with { type: "json" };
 
-const { nameFromFrontMatter, normalizeBody, replacements } = settings.agents;
 const adaptCodexText = (text: string) => {
   let adapted = text.replaceAll(
     /(?<![\w/])\/poteto-mode(?![\w/])/gu,
     "$pstack:poteto-mode"
   );
-  for (const [from, to] of Object.entries<string>(replacements)) {
+  for (const [from, to] of Object.entries<string>(
+    settings.agents.replacements
+  )) {
     adapted = adapted.replaceAll(from, () => to);
   }
   return adapted;
@@ -30,10 +31,10 @@ const outputs = await Promise.all(
     return {
       path: `.codex/agents/${name}.toml`,
       contents: stringify({
-        name: nameFromFrontMatter ? String(data.name) : name,
+        name: settings.agents.nameFromFrontMatter ? String(data.name) : name,
         description: adaptCodexText(String(data.description)),
         developer_instructions: adaptCodexText(
-          normalizeBody
+          settings.agents.normalizeBody
             ? content.replaceAll("\r\n", "\n").replace(/^(?:[ \t]*\n)+/u, "")
             : content
         )
