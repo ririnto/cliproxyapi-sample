@@ -5,6 +5,7 @@
       "style": "fenced"
     },
     "docs/no-box-drawing": true,
+    "docs/no-em-dash": true,
     "docs/one-sentence-per-line": true,
     "line-length": false,
     "no-duplicate-heading": {
@@ -19,7 +20,11 @@
       "style": "compact"
     }
   },
-  "customRules": ["rules/no-box-drawing.ts", "rules/one-sentence-per-line.ts"],
+  "customRules": [
+    "rules/no-box-drawing.ts",
+    "rules/no-em-dash.ts",
+    "rules/one-sentence-per-line.ts"
+  ],
   "globs": ["**/*.md"],
   "gitignore": true,
   "ignores": ["**/rules/**"]
