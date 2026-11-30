@@ -34,6 +34,31 @@ const stateKey = "com.openai/codex-statusline-state";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
+const footerText = (result: Record<string, unknown>) => {
+  assert.ok(Array.isArray(result.contents));
+  const contents: unknown[] = result.contents;
+  const [content] = contents;
+  assert.ok(isRecord(content));
+  assert.equal(content.uri, uri);
+  assert.ok(typeof content.text === "string");
+  const footer: unknown = JSON.parse(content.text);
+  assert.ok(isRecord(footer) && Array.isArray(footer.children));
+  const children: unknown[] = footer.children;
+  const text = children
+    .flatMap((part) => {
+      if (typeof part === "string") {
+        return [part];
+      }
+      assert.ok(isRecord(part) && Array.isArray(part.children));
+      const spans: unknown[] = part.children;
+      return spans.filter((span) => typeof span === "string");
+    })
+    .join("")
+    .replaceAll("\u2060", "");
+  assert.match(text, /Fixture Model/u);
+  return text;
+};
+
 type Scenario = {
   age?: number;
   delay?: number;
@@ -52,10 +77,18 @@ const fixture = () => {
     recursive: true,
     dereference: true
   });
-  const read = async (scenario: Scenario) => {
+  const read = async (
+    scenario: Scenario,
+    followUp?: { preload: string; account: object; advanceClock: () => void }
+  ) => {
     const server = spawn(
       process.execPath,
-      ["--import", provider.href, path.join(config, "statusline.ts")],
+      [
+        "--import",
+        provider.href,
+        ...(followUp === undefined ? [] : ["--import", followUp.preload]),
+        path.join(config, "statusline.ts")
+      ],
       {
         env: {
           HOME: home,
@@ -107,37 +140,28 @@ const fixture = () => {
       const params = {
         uri,
         _meta: {
-          [stateKey]: { thread: { model: { display_name: "Fixture Model" } } }
+          [stateKey]: {
+            thread: { model: { display_name: "Fixture Model" } },
+            account: followUp?.account
+          }
         }
       };
       let result = await request(2, "resources/read", params);
       const elapsed = performance.now() - start;
-      if ("quota" in scenario) {
+      if ("quota" in scenario || followUp !== undefined) {
         await until(() => events().some((event) => event.startsWith("exit ")));
         result = await request(3, "resources/read", params);
       }
-      assert.ok(Array.isArray(result.contents));
-      const contents: unknown[] = result.contents;
-      const [content] = contents;
-      assert.ok(isRecord(content));
-      assert.equal(content.uri, uri);
-      assert.ok(typeof content.text === "string");
-      const footer: unknown = JSON.parse(content.text);
-      assert.ok(isRecord(footer) && Array.isArray(footer.children));
-      const children: unknown[] = footer.children;
-      const text = children
-        .flatMap((part) => {
-          if (typeof part === "string") {
-            return [part];
-          }
-          assert.ok(isRecord(part) && Array.isArray(part.children));
-          const spans: unknown[] = part.children;
-          return spans.filter((span) => typeof span === "string");
-        })
-        .join("")
-        .replaceAll("\u2060", "");
-      assert.match(text, /Fixture Model/u);
-      return { text, elapsed };
+      const text = footerText(result);
+      followUp?.advanceClock();
+      return {
+        text,
+        elapsed,
+        nextText:
+          followUp === undefined
+            ? undefined
+            : footerText(await request(4, "resources/read", params))
+      };
     } finally {
       stdout.close();
       server.stdin.end();
@@ -402,6 +426,83 @@ for (const { name, quota, shown, omitted } of [
     assert.doesNotMatch(text, omitted);
   });
 }
+
+void test("provider reset countdown decreases on successive footer reads", async (t) => {
+  const run = fixture();
+  t.after(run.cleanup);
+  const now = Date.UTC(2026, 0, 1);
+  const resetSeconds = 121;
+  const clock = path.join(run.home, "clock");
+  const preload = path.join(run.home, "clock.mjs");
+  writeFileSync(clock, String(now));
+  writeFileSync(
+    preload,
+    `import { appendFileSync, readFileSync } from "node:fs";
+Date.now = () => Number(readFileSync(new URL("clock", import.meta.url), "utf8"));
+const fetchProvider = globalThis.fetch;
+globalThis.fetch = async (url, options) => {
+  if (url !== "https://chatgpt.com/backend-api/wham/usage") {
+    return await fetchProvider(url, options);
+  }
+  appendFileSync(new URL("requests", import.meta.url), "fetch\\n");
+  return Response.json({
+    rate_limit: {
+      primary_window: {
+        limit_window_seconds: 18000,
+        reset_after_seconds: ${resetSeconds},
+        used_percent: 25
+      }
+    }
+  });
+};
+`
+  );
+  writeFileSync(
+    path.join(run.home, ".codex", "auth.json"),
+    JSON.stringify({
+      tokens: { account_id: "fixture-account", access_token: "fixture-token" }
+    })
+  );
+  const { text, nextText } = await run.read(
+    { used: 20 },
+    {
+      preload,
+      advanceClock: () => {
+        writeFileSync(clock, String(now + 2000));
+      },
+      account: {
+        rate_limits: [
+          {
+            limit_id: "codex",
+            limit_name: "Native",
+            primary_limit: {
+              used_percent: 25,
+              window_minutes: 300,
+              resets_at: now / 1000 + resetSeconds
+            },
+            secondary_limit: { used_percent: 50, window_minutes: 10_080 }
+          }
+        ]
+      }
+    }
+  );
+  assert.notEqual(nextText, undefined);
+  assert.equal(
+    run.events().filter((event) => event.startsWith("worker ")).length,
+    1
+  );
+  assert.equal(run.fetches(), 2);
+  await t.test("usage and native quota deduplication stay the same", () => {
+    for (const footer of [text, nextText]) {
+      assert.match(footer, /MiniMax\s+5h 20\/100/u);
+      assert.match(footer, /ChatGPT\s+5h 75% left/u);
+      assert.match(footer, /Native\s+7d 50% left/u);
+      assert.doesNotMatch(footer, /Native\s+5h/u);
+    }
+  });
+  assert.match(text, /ChatGPT\s+5h 75% left ↻2m/u);
+  assert.match(nextText, /ChatGPT\s+5h 75% left ↻1m/u);
+});
 
 void test("slow fetch with an empty cache returns the basic footer and saves later", async (t) => {
   const run = fixture();

@@ -96,7 +96,7 @@ interface QuotaWindow {
   resetsAt: number;
 }
 interface ProviderRow {
-  spans: Span[];
+  spans: (Span | { resetsAtMs: number })[];
   codexWindows: QuotaWindow[];
 }
 interface ProviderUpdate {
@@ -261,7 +261,7 @@ const renderGroup = (
     /\s+\((?:Pro|Individual)\)$/u,
     ""
   );
-  const now = Date.now() / 1000;
+  const now = Date.now();
   const metrics = list(group.metrics)
     .flatMap((rawMetric) => {
       const metric = record(rawMetric);
@@ -275,26 +275,22 @@ const renderGroup = (
         return [];
       }
       const reset = finite(metric.resetsInMs);
-      const countdown =
-        reset !== null && reset > 0
-          ? ` ↻${duration(Math.floor(reset / 60_000))}`
-          : "";
+      const resetsAtMs = reset !== null && reset > 0 ? now + reset : null;
       const window =
         group.deduplicateWithNativeQuota === true &&
         metric.type === "percentage" &&
-        reset !== null &&
-        reset > 0
+        resetsAtMs !== null
           ? {
               period: label,
               used: remaining.usedPercent,
-              resetsAt: now + reset / 1000
+              resetsAt: resetsAtMs / 1000
             }
           : null;
       return [
         {
           label,
           remaining: remaining.span,
-          countdown,
+          resetsAtMs,
           window
         }
       ];
@@ -308,11 +304,11 @@ const renderGroup = (
       spans: [
         colored(groupLabel || name, "#A6BED3"),
         ...metrics.flatMap(
-          ({ label: metricLabel, remaining, countdown }, index) => [
+          ({ label: metricLabel, remaining, resetsAtMs }, index) => [
             index === 0 ? "\u00A0\u00A0" : colored(" · ", dim),
             colored(`${metricLabel} `, neutral),
             remaining,
-            colored(countdown, dim)
+            resetsAtMs === null ? colored("", dim) : { resetsAtMs }
           ]
         )
       ],
@@ -624,7 +620,8 @@ const render = (
   state: unknown,
   branch: string,
   addonRows: ProviderRow[],
-  oldestCachedAt: string
+  oldestCachedAt: string,
+  now: number
 ) => {
   const { thread, account } = record(state);
   const { model, workspace, usage } = record(thread);
@@ -662,7 +659,18 @@ const render = (
       colored(reset, dim)
     ]
   );
-  const providerRows = addonRows.map((row) => row.spans);
+  const providerRows = addonRows.map(({ spans }) =>
+    spans.map((span) =>
+      typeof span !== "string" && "resetsAtMs" in span
+        ? colored(
+            span.resetsAtMs > now
+              ? ` ↻${duration(Math.floor((span.resetsAtMs - now) / 60_000))}`
+              : "",
+            dim
+          )
+        : span
+    )
+  );
   if (nativeLimits.length > 0) {
     providerRows.unshift(nativeLimits);
   }
@@ -791,7 +799,8 @@ const runServer = async () => {
               addonRows,
               oldestCachedAt === Number.POSITIVE_INFINITY
                 ? ""
-                : formatFetchedAt(oldestCachedAt)
+                : formatFetchedAt(oldestCachedAt),
+              now
             )
           )
         }
