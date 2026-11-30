@@ -191,7 +191,37 @@ const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
   });
 };
 
-const writeCatalog = (input: string, check: boolean) => {
+const catalogOverrides: unknown = overridesDocument.toJS();
+const check = checkMode && process.argv.at(-1) === "--check";
+const args = process.argv.slice(2, check ? -1 : undefined);
+const sourcePath = args.at(0);
+if (
+  checkMode &&
+  (args.length > 1 ||
+    sourcePath === "" ||
+    sourcePath?.startsWith("--") === true)
+) {
+  throw new Error(
+    "Usage: node scripts/update-model-catalog.ts [<source> | -] [--check]"
+  );
+}
+const input = JSON.stringify(
+  {
+    models: resolveModelCatalog(
+      catalogOverrides,
+      JSON.parse(
+        sourcePath === undefined
+          ? await fetchSource(
+              "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json"
+            )
+          : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
+      )
+    )
+  },
+  null,
+  2
+);
+{
   const file = ".codex/model_catalog.json";
   using staging = fs.mkdtempDisposableSync(
     path.join(tmpdir(), "model-generation-")
@@ -209,41 +239,4 @@ const writeCatalog = (input: string, check: boolean) => {
     fs.writeFileSync(temporaryPath, content);
     fs.renameSync(temporaryPath, target);
   }
-};
-
-const generate = async (catalogOverrides: unknown) => {
-  const check = checkMode && process.argv.at(-1) === "--check";
-  const args = process.argv.slice(2, check ? -1 : undefined);
-  const sourcePath = args.at(0);
-  if (
-    checkMode &&
-    (args.length > 1 ||
-      sourcePath === "" ||
-      sourcePath?.startsWith("--") === true)
-  ) {
-    throw new Error(
-      "Usage: node scripts/update-model-catalog.ts [<source> | -] [--check]"
-    );
-  }
-  writeCatalog(
-    JSON.stringify(
-      {
-        models: resolveModelCatalog(
-          catalogOverrides,
-          JSON.parse(
-            sourcePath === undefined
-              ? await fetchSource(
-                  "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json"
-                )
-              : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
-          )
-        )
-      },
-      null,
-      2
-    ),
-    check
-  );
-};
-
-await generate(overridesDocument.toJS());
+}
