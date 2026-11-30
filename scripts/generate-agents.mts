@@ -4,48 +4,41 @@ import { writeFile } from "node:fs/promises";
 import matter from "@11ty/gray-matter";
 import { stringify } from "smol-toml";
 
-interface AgentSource {
-  readonly url: string;
-  readonly path: string;
-}
+import settings from "./generation.json" with { type: "json" };
 
-interface AgentDefinition {
-  readonly name: string;
-  readonly description: string;
-  readonly developer_instructions: string;
-}
-
-const sources: readonly AgentSource[] = [
-  {
-    url: "https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/agents/poteto-agent.md",
-    path: ".codex/agents/poteto-agent.toml"
-  },
-  {
-    url: "https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/agents/comment-sicko.md",
-    path: ".codex/agents/comment-sicko.toml"
+const { nameFromFrontMatter, normalizeBody, replacements } = settings.agents;
+const adaptCodexText = (text: string) => {
+  let adapted = text.replaceAll(
+    /(?<![\w/])\/poteto-mode(?![\w/])/gu,
+    "$pstack:poteto-mode"
+  );
+  for (const [from, to] of Object.entries<string>(replacements)) {
+    adapted = adapted.replaceAll(from, () => to);
   }
-];
-
-const adaptPotetoCommand = (text: string) =>
-  text.replaceAll(/(?<![\w/])\/poteto-mode(?![\w/])/gu, "$pstack:poteto-mode");
-
-const parseAgent = (markdown: string): AgentDefinition => {
-  const { data, content } = matter(markdown);
-  return {
-    name: String(data.name),
-    description: adaptPotetoCommand(String(data.description)),
-    developer_instructions: adaptPotetoCommand(content)
-  };
+  return adapted;
 };
 
 const outputs = await Promise.all(
-  sources.map(async ({ url, path }) => {
+  ["poteto-agent", "comment-sicko"].map(async (name) => {
+    const url = `https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/agents/${name}.md`;
     const response = await fetch(url, {
       headers: { accept: "text/plain" },
       signal: AbortSignal.timeout(20_000)
     });
     assert.ok(response.ok, `Could not fetch ${url}: HTTP ${response.status}`);
-    return { path, contents: stringify(parseAgent(await response.text())) };
+    const { data, content } = matter(await response.text());
+    return {
+      path: `.codex/agents/${name}.toml`,
+      contents: stringify({
+        name: nameFromFrontMatter ? String(data.name) : name,
+        description: adaptCodexText(String(data.description)),
+        developer_instructions: adaptCodexText(
+          normalizeBody
+            ? content.replaceAll("\r\n", "\n").replace(/^(?:[ \t]*\n)+/u, "")
+            : content
+        )
+      })
+    };
   })
 );
 await Promise.all(

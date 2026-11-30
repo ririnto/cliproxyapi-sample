@@ -5,7 +5,10 @@ import path from "node:path";
 
 import { isMap, isScalar, parseDocument, visit } from "yaml";
 
+import settings from "./generation.json" with { type: "json" };
+
 const root = path.resolve(import.meta.dirname, "..");
+const { checkMode, contextWindowLimit } = settings.catalog;
 const overridesDocument = parseDocument(
   fs.readFileSync(
     path.join(root, ".codex/model_catalog.override.yaml"),
@@ -167,7 +170,6 @@ const resolveModelCatalog = (source: unknown) => {
       latestByLane.set(version.lane, version);
     }
   }
-  const contextLimit = 292_000;
   /** @type {CatalogModel[]} */
   return originalModels.map((base) => {
     const { slug } = base;
@@ -180,14 +182,28 @@ const resolveModelCatalog = (source: unknown) => {
     return {
       ...base,
       ...(hidden ? { visibility: "hide" } : {}),
-      ...(typeof contextWindow === "number" && contextWindow > contextLimit
-        ? { context_window: contextLimit }
+      ...(contextWindowLimit !== null &&
+      typeof contextWindow === "number" &&
+      contextWindow > contextWindowLimit
+        ? { context_window: contextWindowLimit }
         : {})
     };
   });
 };
 
-const [sourcePath] = process.argv.slice(2);
+const check = checkMode && process.argv.at(-1) === "--check";
+const args = process.argv.slice(2, check ? -1 : undefined);
+const sourcePath = args.at(0);
+if (
+  checkMode &&
+  (args.length > 1 ||
+    sourcePath === "" ||
+    sourcePath?.startsWith("--") === true)
+) {
+  throw new Error(
+    "Usage: node scripts/update-model-catalog.ts [<source> | -] [--check]"
+  );
+}
 /** @type {unknown} */
 const source: unknown = JSON.parse(
   sourcePath === undefined
@@ -205,6 +221,9 @@ execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
 const content = fs.readFileSync(staged, "utf-8");
 const target = path.join(root, file);
 if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
+  if (check) {
+    throw new Error(`Regenerate stale model configuration: ${file}`);
+  }
   const temporaryPath = `${target}.tmp`;
   fs.writeFileSync(temporaryPath, content);
   fs.renameSync(temporaryPath, target);
