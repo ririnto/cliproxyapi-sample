@@ -16,7 +16,10 @@ cp -i config.example.yaml "$(brew --prefix)/etc/cliproxyapi.conf"
 Homebrew는 설치할 때 기본 설정 파일도 만든다.
 기존에 사용하던 설정이 있다면 복사 확인에 `n`을 입력하고 필요한 항목을 병합한다.
 GLM을 사용하려면 복사한 설정의 `__ZAI_API_KEY__`를 Z.ai 키로 교체한다.
-`server.host`는 `127.0.0.1`로 유지한다.
+
+> [!IMPORTANT]
+>
+> `server.host`는 `127.0.0.1`로 유지한다.
 
 ```sh
 brew services start cliproxyapi
@@ -29,8 +32,7 @@ GPT를 사용하려면 같은 사용자로 로그인한다.
 cliproxyapi --codex-device-login
 ```
 
-`server.trusted-proxies`처럼 재시작이 필요한 값을 바꾸면
-`brew services restart cliproxyapi`를 실행한다.
+`server.trusted-proxies`처럼 재시작이 필요한 값을 바꾸면 `brew services restart cliproxyapi`를 실행한다.
 서비스를 종료할 때는 `brew services stop cliproxyapi`를 사용한다.
 
 ## Docker Compose로 실행
@@ -55,8 +57,12 @@ GPT를 사용하려면 컨테이너에서 로그인한다.
 docker compose exec cli-proxy-api /CLIProxyAPI/CLIProxyAPI -no-browser --codex-device-login
 ```
 
-Linux에서 host 네트워크를 선택하면 서비스에 `network_mode: host`를 설정하고
-`ports`를 제거한 뒤 `server.host`를 `"127.0.0.1"`로 유지한다.
+Linux에서 host 네트워크를 선택하면 다음 설정을 적용한다.
+
+- 서비스에 `network_mode: host`를 설정한다.
+- `ports`를 제거한다.
+- `server.host`를 `"127.0.0.1"`로 유지한다.
+
 Docker Desktop에서는 host networking을 먼저 활성화해야 한다.
 
 | Compose 환경 변수 | 기본값 |
@@ -123,8 +129,7 @@ NODE_USE_SYSTEM_CA = "1"
 `shell_environment_policy.set`의 `NODE_USE_SYSTEM_CA`는 Codex가 실행한 셸 명령에서 Node.js가 시스템 CA 인증서를 사용하도록 설정한다.
 새 Codex 세션에서 `/model`을 열어 `gpt-6.2-sol`, GLM-5.4, GLM-5.3-Flash가 표시되는지 확인한다.
 
-전체 파일을 적용하면 `approval_policy = "on-request"`와
-`sandbox_mode = "danger-full-access"`도 적용된다.
+전체 파일을 적용하면 `approval_policy = "on-request"`와 `sandbox_mode = "danger-full-access"`도 적용된다.
 Codex는 승인을 요청할 수 있고, 실행한 명령은 사용자 권한으로 파일과 네트워크에 접근한다.
 [OpenCode V2 설정](opencode.json)은 모든 작업과 리소스에 `allow`를 지정한다.
 두 클라이언트의 유효 권한은 프로젝트 신뢰 및 조직 정책의 영향도 받는다.
@@ -184,7 +189,8 @@ cp -i .codex/statusline/*.ts .codex/statusline/providers.json "$codex_dir/status
 
 Claude Code와 Codex CLI 상태줄은 `~/.cache/statusline/usage.sqlite`에서 사용량을 공유한다.
 같은 공급자와 인증 정보 조합의 갱신은 한 프로세스만 수행한다.
-기본 캐시 유효 시간은 30초이며, 서버가 더 늦은 재시도 시각을 반환하면 그 값을 우선한다.
+기본 캐시 유효 시간은 30초다.
+서버가 더 늦은 재시도 시각을 반환하면 그 값을 우선한다.
 다른 세션은 갱신을 기다리지 않고 남아 있는 사용량을 표시한다.
 Codex의 상태줄 MCP 서버는 1초 응답 제한에 여유를 두고 최대 800ms 동안 조회 결과를 기다린다.
 조회가 늦으면 마지막으로 저장한 사용량을 표시하고, 캐시가 비어 있으면 기본 상태줄을 표시한다.
@@ -200,7 +206,7 @@ Codex는 사용량 SQLite를 WAL 모드로 전환하고 읽기 전용 연결로 
 30분이 지난 사용량에는 조회 시각을 UTC로 표시한다.
 기존 설치를 갱신할 때는 두 상태줄과 `statusline/`의 모듈을 함께 다시 복사한다.
 
-다음 설정은 프로젝트가 아닌 사용자 [`config.toml`](.codex/config.toml)에 병합한다.
+다음 설정은 사용자 [`config.toml`](.codex/config.toml)에 병합한다.
 `CODEX_HOME`이 지정되어 있지 않으면 `$HOME/.codex`를 사용한다.
 
 ```toml
@@ -276,5 +282,5 @@ pnpm install --frozen-lockfile
 pnpm pre-push
 ```
 
-`pnpm pre-push`는 Markdownlint CLI2와 Ultracite를 실행한다.
-[CI](.github/workflows/checks.yml)는 잠금 파일대로 의존성을 설치하고 같은 lint 검사를 실행한다.
+`pnpm pre-push`는 Markdown 검사와 규칙 테스트, TypeScript 스크립트 확장자 검사, Ultracite, 상태줄 테스트를 실행한다.
+[CI](.github/workflows/checks.yml)는 잠금 파일대로 의존성을 설치한 뒤 같은 명령을 실행한다.

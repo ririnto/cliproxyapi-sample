@@ -1,6 +1,6 @@
 # Pull request
 
-Replace the prompts with the observed result and its scope before posting.
+Before posting, replace the prompts with the observed result and scope.
 
 ## Problem and change
 
@@ -22,10 +22,11 @@ Explain the reason and effect of each failure or unexecuted check.
 
 ## Review and ownership
 
-Record the observed results under their gates:
+Record the observed result for each gate.
 
 - Exposure inspection.
 - Hosted checks.
 - Independent review.
 
-State the assigned stop point and the owner of each remaining action.
+State where the assignment ends.
+Name the owner of each remaining action.
