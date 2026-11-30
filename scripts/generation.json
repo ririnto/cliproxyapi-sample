@@ -1,0 +1,11 @@
+{
+  "agents": {
+    "nameFromFrontMatter": true,
+    "normalizeBody": false,
+    "replacements": {}
+  },
+  "catalog": {
+    "checkMode": false,
+    "contextWindowLimit": 292000
+  }
+}

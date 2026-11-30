@@ -5,7 +5,10 @@ import path from "node:path";
 
 import { isMap, isScalar, parseDocument, visit } from "yaml";
 
+import settings from "./generation.json" with { type: "json" };
+
 const root = path.resolve(import.meta.dirname, "..");
+const { checkMode, contextWindowLimit } = settings.catalog;
 const overridesDocument = parseDocument(
   fs.readFileSync(
     path.join(root, ".codex/model_catalog.override.yaml"),
@@ -36,10 +39,6 @@ visit(overridesDocument, {
     }
   }
 });
-/** @type {unknown} */
-const catalogOverrides: unknown = overridesDocument.toJS();
-const officialCatalogUrl =
-  "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json";
 /** @param {string} url URL of the upstream source file. */
 const fetchSource = async (url: string) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
@@ -92,6 +91,7 @@ const isNewer: (candidate: ModelVersion, current: ModelVersion) => boolean = (
   candidate,
   current
 ): boolean => {
+  let newer = false;
   for (
     let index = 0;
     index < Math.max(candidate.version.length, current.version.length);
@@ -100,10 +100,11 @@ const isNewer: (candidate: ModelVersion, current: ModelVersion) => boolean = (
     const part = candidate.version[index] ?? 0n;
     const previous = current.version[index] ?? 0n;
     if (part !== previous) {
-      return part > previous;
+      newer = part > previous;
+      break;
     }
   }
-  return false;
+  return newer;
 };
 
 /** @param {CatalogModel[]} models Source model records. */
@@ -123,8 +124,11 @@ const modelVersions = (models: CatalogModel[]) => {
   return versions;
 };
 
-/** @param {unknown} source Official Codex model catalog. */
-const resolveModelCatalog = (source: unknown) => {
+/**
+ * @param {unknown} catalogOverrides Local model catalog overrides.
+ * @param {unknown} source Official Codex model catalog.
+ */
+const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
   const overrideModels = parseModels(catalogOverrides);
   const overridesBySlug = new Map(
     overrideModels.map((model) => [model.slug, model])
@@ -153,7 +157,6 @@ const resolveModelCatalog = (source: unknown) => {
         priority: lastPriority + index + 1
       }))
   ];
-
   const versions = modelVersions(originalModels);
   /** @type {Map<string, ModelVersion>} */
   const latestByLane = new Map<string, ModelVersion>();
@@ -167,45 +170,73 @@ const resolveModelCatalog = (source: unknown) => {
       latestByLane.set(version.lane, version);
     }
   }
-  const contextLimit = 292_000;
   /** @type {CatalogModel[]} */
   return originalModels.map((base) => {
     const { slug } = base;
     const version = versions.get(slug);
     const latest = version && latestByLane.get(version.lane);
-    const hidden =
-      (base.upgrade !== null && base.upgrade !== undefined) ||
-      (latest !== undefined && latest.slug !== slug);
     const contextWindow = base.context_window;
     return {
       ...base,
-      ...(hidden ? { visibility: "hide" } : {}),
-      ...(typeof contextWindow === "number" && contextWindow > contextLimit
-        ? { context_window: contextLimit }
+      ...((base.upgrade !== null && base.upgrade !== undefined) ||
+      (latest !== undefined && latest.slug !== slug)
+        ? { visibility: "hide" }
+        : {}),
+      ...(contextWindowLimit !== null &&
+      typeof contextWindow === "number" &&
+      contextWindow > contextWindowLimit
+        ? { context_window: contextWindowLimit }
         : {})
     };
   });
 };
 
-const [sourcePath] = process.argv.slice(2);
-/** @type {unknown} */
-const source: unknown = JSON.parse(
-  sourcePath === undefined
-    ? await fetchSource(officialCatalogUrl)
-    : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
+const catalogOverrides: unknown = overridesDocument.toJS();
+const check = checkMode && process.argv.at(-1) === "--check";
+const args = process.argv.slice(2, check ? -1 : undefined);
+const sourcePath = args.at(0);
+if (
+  checkMode &&
+  (args.length > 1 ||
+    sourcePath === "" ||
+    sourcePath?.startsWith("--") === true)
+) {
+  throw new Error(
+    "Usage: node scripts/update-model-catalog.ts [<source> | -] [--check]"
+  );
+}
+const input = JSON.stringify(
+  {
+    models: resolveModelCatalog(
+      catalogOverrides,
+      JSON.parse(
+        sourcePath === undefined
+          ? await fetchSource(
+              "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json"
+            )
+          : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
+      )
+    )
+  },
+  null,
+  2
 );
-const input = JSON.stringify({ models: resolveModelCatalog(source) }, null, 2);
-const file = ".codex/model_catalog.json";
-using staging = fs.mkdtempDisposableSync(
-  path.join(tmpdir(), "model-generation-")
-);
-const staged = path.join(staging.path, path.basename(file));
-fs.writeFileSync(staged, input);
-execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
-const content = fs.readFileSync(staged, "utf-8");
-const target = path.join(root, file);
-if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
-  const temporaryPath = `${target}.tmp`;
-  fs.writeFileSync(temporaryPath, content);
-  fs.renameSync(temporaryPath, target);
+{
+  const file = ".codex/model_catalog.json";
+  using staging = fs.mkdtempDisposableSync(
+    path.join(tmpdir(), "model-generation-")
+  );
+  const staged = path.join(staging.path, path.basename(file));
+  fs.writeFileSync(staged, input);
+  execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
+  const content = fs.readFileSync(staged, "utf-8");
+  const target = path.join(root, file);
+  if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
+    if (check) {
+      throw new Error(`Regenerate stale model configuration: ${file}`);
+    }
+    const temporaryPath = `${target}.tmp`;
+    fs.writeFileSync(temporaryPath, content);
+    fs.renameSync(temporaryPath, target);
+  }
 }
