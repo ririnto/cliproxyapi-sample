@@ -222,6 +222,17 @@ tool = "statusline"
 
 Codex는 상태줄 MCP 서버를 별도로 실행하므로 서버의 `env`에 `NODE_USE_SYSTEM_CA`를 지정한다.
 이미 해당 `env` 테이블이 있으면 기존 키를 유지하고 `NODE_USE_SYSTEM_CA`만 추가하거나 갱신한다.
+
+Codex CLI를 실행하는 환경에 `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` 중 하나가 이미 설정되어 있다면, `[mcp_servers.statusline]`의 기존 `env_vars` 목록에 사용할 변수 이름을 추가한다.
+다음 예시는 `COPILOT_GITHUB_TOKEN`을 추가한 경우다.
+
+```toml
+env_vars = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "MINIMAX_API_KEY", "MISTRAL_API_KEY", "ZHIPU_API_KEY", "COPILOT_GITHUB_TOKEN"]
+```
+
+`GH_TOKEN`이나 `GITHUB_TOKEN`을 사용한다면 예시의 마지막 이름을 해당 이름으로 바꾼다.
+`config.toml`에는 변수 이름만 적는다.
+Codex는 선택한 변수의 값을 상태줄 MCP 프로세스에 전달한다.
 Codex CLI를 재시작한다.
 
 ## 개발 검증
