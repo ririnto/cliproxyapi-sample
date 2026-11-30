@@ -19,31 +19,40 @@ const adaptCodexText = (text: string) => {
   return adapted;
 };
 
-const outputs = await Promise.all(
-  ["poteto-agent", "comment-sicko"].map(async (name) => {
-    const url = `https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/agents/${name}.md`;
-    const response = await fetch(url, {
-      headers: { accept: "text/plain" },
-      signal: AbortSignal.timeout(20_000)
-    });
-    assert.ok(response.ok, `Could not fetch ${url}: HTTP ${response.status}`);
-    const { data, content } = matter(await response.text());
-    return {
-      path: `.codex/agents/${name}.toml`,
-      contents: stringify({
-        name: settings.agents.nameFromFrontMatter ? String(data.name) : name,
-        description: adaptCodexText(String(data.description)),
-        developer_instructions: adaptCodexText(
-          settings.agents.normalizeBody
-            ? content.replaceAll("\r\n", "\n").replace(/^(?:[ \t]*\n)+/u, "")
-            : content
-        )
-      })
-    };
-  })
-);
 await Promise.all(
-  outputs.map(async ({ path, contents }) => {
-    await writeFile(path, contents);
-  })
+  Array.from(
+    await Promise.all(
+      ["poteto-agent", "comment-sicko"].map(async (name) => {
+        const url = `https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/agents/${name}.md`;
+        const response = await fetch(url, {
+          headers: { accept: "text/plain" },
+          signal: AbortSignal.timeout(20_000)
+        });
+        assert.ok(
+          response.ok,
+          `Could not fetch ${url}: HTTP ${response.status}`
+        );
+        const { data, content } = matter(await response.text());
+        return {
+          path: `.codex/agents/${name}.toml`,
+          contents: stringify({
+            name: settings.agents.nameFromFrontMatter
+              ? String(data.name)
+              : name,
+            description: adaptCodexText(String(data.description)),
+            developer_instructions: adaptCodexText(
+              settings.agents.normalizeBody
+                ? content
+                    .replaceAll("\r\n", "\n")
+                    .replace(/^(?:[ \t]*\n)+/u, "")
+                : content
+            )
+          })
+        };
+      })
+    ),
+    async (output) => {
+      await writeFile(output.path, output.contents);
+    }
+  )
 );
