@@ -28,6 +28,7 @@
     "i-have-adhd@i-have-adhd": true,
     "kotest-skills@kotest": true,
     "kotlin-lsp@claude-plugins-official": true,
+    "mattpocock-skills@mattpocock": true,
     "modern-web-guidance@googlechrome": true,
     "plugin-dev@claude-plugins-official": true,
     "pstack@cursor-plugins": true,
@@ -138,6 +139,14 @@
       "source": {
         "ref": "master",
         "url": "https://github.com/kotest/kotest.git",
+        "source": "git"
+      }
+    },
+    "mattpocock": {
+      "autoUpdate": true,
+      "source": {
+        "ref": "main",
+        "url": "https://github.com/mattpocock/skills.git",
         "source": "git"
       }
     },
