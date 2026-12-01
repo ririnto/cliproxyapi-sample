@@ -66,6 +66,11 @@ ref = "master"
 source = "https://github.com/kotest/kotest.git"
 source_type = "git"
 
+[marketplaces.mattpocock]
+ref = "main"
+source = "https://github.com/mattpocock/skills.git"
+source_type = "git"
+
 [marketplaces.rea]
 ref = "main"
 source = "https://github.com/morluto/rea.git"
@@ -122,6 +127,9 @@ enabled = true
 enabled = true
 
 [plugins."kotest-skills@kotest"]
+enabled = true
+
+[plugins."mattpocock-skills@mattpocock"]
 enabled = true
 
 [plugins."modern-web-guidance@googlechrome"]
