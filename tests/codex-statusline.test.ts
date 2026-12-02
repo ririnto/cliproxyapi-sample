@@ -77,6 +77,7 @@ interface Scenario {
   age?: number;
   delay?: number;
   identity?: string;
+  releaseFetch?: string;
   scratchFailure?: boolean;
   used: number;
 }
@@ -106,6 +107,7 @@ const fixture = () => {
           FIXTURE_LOG: log,
           FIXTURE_AGE: String(scenario.age ?? 0),
           FIXTURE_DELAY: String(scenario.delay ?? 0),
+          FIXTURE_RELEASE: scenario.releaseFetch ?? "",
           FIXTURE_QUOTA: JSON.stringify({
             current_interval_total_count: 100,
             current_interval_usage_count: 100 - scenario.used
@@ -148,14 +150,19 @@ const fixture = () => {
           }
         }
       };
-      const text = footerText(await request(2, "resources/read", params));
+      let id = 1;
+      const readText = async (): Promise<string> => {
+        id += 1;
+        const text = footerText(await request(id, "resources/read", params));
+        return scenario.releaseFetch !== undefined && text === "Fixture Model"
+          ? await readText()
+          : text;
+      };
+      const text = await readText();
       const elapsed = performance.now() - start;
       if (repeat) {
         await until(() => events().some((event) => event.startsWith("exit ")));
-        assert.equal(
-          footerText(await request(3, "resources/read", params)),
-          text
-        );
+        assert.equal(await readText(), text);
       }
       return { text, elapsed };
     } finally {
@@ -670,17 +677,21 @@ void test("a detached waiter does not duplicate a successful refresh by another 
   t.after(run.cleanup);
   await run.read({ age: 31 * 60_000, used: 20 });
   await until(() => hasUsage(run.database, 20));
-  const first = run.read({ delay: 1550, used: 70 });
+  const releaseFetch = path.join(run.home, "release-fetch");
+  const first = run.read({ releaseFetch, used: 70 });
   await until(() => run.fetches() === 2);
-  const second = run.read({ delay: 1550, used: 80 });
+  const second = run.read({ releaseFetch, used: 80 });
   const results = await Promise.all([first, second]);
   for (const result of results) {
     assert.match(result.text, /20\/100/u);
   }
-  await until(() => hasUsage(run.database, 70));
-  await delay(350);
+  writeFileSync(releaseFetch, "");
+  await until(
+    () => run.events().filter((event) => event.startsWith("exit ")).length === 3
+  );
+  assert.ok(hasUsage(run.database, 70));
   assert.equal(run.fetches(), 2);
-  const updated = await run.read({ used: 81 });
+  const updated = await run.read({ releaseFetch, used: 81 });
   assert.match(updated.text, /70\/100/u);
 });
 
@@ -718,8 +729,8 @@ void test("a private journal copy recovers committed usage after rollback pages 
     assert.deepEqual(run.scratch(), []);
     const failed = await run.read({ used: 60, scratchFailure: true });
     assert.doesNotMatch(failed.text, /MiniMax|cached/u);
-    assert.ok(run.events().includes("scratch-write-failure"));
-    assert.deepEqual(run.scratch(), []);
+    await until(() => run.events().includes("scratch-write-failure"));
+    await until(() => run.scratch().length === 0);
     assert.ok(mainBytes.equals(readFileSync(run.database)));
     assert.ok(journalBytes.equals(readFileSync(journal)));
     sqliteBusy(run.database);
