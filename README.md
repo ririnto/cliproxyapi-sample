@@ -283,4 +283,5 @@ pnpm pre-push
 ```
 
 `pnpm pre-push`는 Markdown 검사와 규칙 테스트, TypeScript 스크립트 확장자 검사, Ultracite, 상태줄 테스트를 실행한다.
+저장된 검사 결과를 건너뛰고 모든 검사를 다시 실행하려면 `CI=1 pnpm pre-push`를 사용한다.
 [CI](.github/workflows/checks.yml)는 잠금 파일대로 의존성을 설치한 뒤 같은 명령을 실행한다.
