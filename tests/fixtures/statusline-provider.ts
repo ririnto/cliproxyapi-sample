@@ -1,12 +1,21 @@
 import fs, { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
+import { mock } from "node:test";
 import {
   setInterval as interval,
   setTimeout as delay
 } from "node:timers/promises";
 
 const log = process.env.FIXTURE_LOG ?? "";
+if (
+  process.env.FIXTURE_PAUSE_DEADLINE === "1" &&
+  process.argv[2] !== "--refresh-usage"
+) {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  syncBuiltinESMExports();
+}
+
 if (process.argv[2] === "--refresh-usage") {
   process.once("SIGTERM", () => process.exit(0));
   process.once("exit", () => {
