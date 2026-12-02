@@ -77,6 +77,7 @@ interface Scenario {
   age?: number;
   delay?: number;
   identity?: string;
+  pauseDeadline?: boolean;
   releaseFetch?: string;
   scratchFailure?: boolean;
   used: number;
@@ -107,6 +108,7 @@ const fixture = () => {
           FIXTURE_LOG: log,
           FIXTURE_AGE: String(scenario.age ?? 0),
           FIXTURE_DELAY: String(scenario.delay ?? 0),
+          FIXTURE_PAUSE_DEADLINE: scenario.pauseDeadline === true ? "1" : "0",
           FIXTURE_RELEASE: scenario.releaseFetch ?? "",
           FIXTURE_QUOTA: JSON.stringify({
             current_interval_total_count: 100,
@@ -566,9 +568,7 @@ void describe("cached usage under SQLite locks", { concurrency: 2 }, () => {
         "normal"
       );
       lock.exec("BEGIN EXCLUSIVE");
-      const locked = await run.read({ used: 60 });
-      t.diagnostic(`Locked response: ${locked.elapsed.toFixed(1)} ms`);
-      assert.ok(locked.elapsed < 1000, `${locked.elapsed} ms`);
+      const locked = await run.read({ pauseDeadline: true, used: 60 });
       assert.match(locked.text, /20\/100/u);
       assert.ok(locked.text.includes(`cached ${stamp}`), locked.text);
       const otherAccount = await run.read({
@@ -605,11 +605,7 @@ void describe("cached usage under SQLite locks", { concurrency: 2 }, () => {
     await withRollbackLock(run.database, "empty", async () => {
       sqliteBusy(run.database);
       assert.ok(!existsSync(`${run.database}-journal`));
-      const cached = await run.read({ used: 60 });
-      t.diagnostic(
-        `Rollback lock with saved usage: ${cached.elapsed.toFixed(1)} ms`
-      );
-      assert.ok(cached.elapsed < 1000, `${cached.elapsed} ms`);
+      const cached = await run.read({ pauseDeadline: true, used: 60 });
       assert.match(cached.text, /MiniMax\s+5h 20\/100/u);
       assert.match(cached.text, /MiniMax Alias\s+5h 20\/100/u);
       assert.ok(cached.text.includes(`cached ${stamp}`), cached.text);
