@@ -188,7 +188,7 @@ const run = async () => {
       );
       renameSync(receiptFile, receipt);
     } catch {
-      // The check already succeeded even if the result cannot be saved.
+      return code;
     } finally {
       if (temporary !== undefined) {
         rmSync(temporary, { force: true, recursive: true });
