@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -538,37 +538,69 @@ void test("slow fetch with an empty cache returns the basic footer and saves lat
   assert.equal(run.fetches(), 1);
 });
 
-void test("a fresh MCP server displays an aged snapshot under an exclusive SQLite lock and keeps refreshing", async (t) => {
-  const run = fixture();
-  t.after(run.cleanup);
-  await run.read({ age: 31 * 60_000, used: 20 });
-  await until(() => hasUsage(run.database, 20));
-  const stamp = dateLabel(run.database);
-  {
-    using lock = new DatabaseSync(run.database);
-    assert.equal(
-      lock.prepare("PRAGMA locking_mode").get()?.locking_mode,
-      "normal"
-    );
-    lock.exec("BEGIN EXCLUSIVE");
-    const locked = await run.read({ used: 60 });
-    t.diagnostic(`Locked response: ${locked.elapsed.toFixed(1)} ms`);
-    assert.ok(locked.elapsed < 1000, `${locked.elapsed} ms`);
-    assert.match(locked.text, /20\/100/u);
-    assert.ok(locked.text.includes(`cached ${stamp}`), locked.text);
-    const otherAccount = await run.read({
-      identity: "fixture-other-account",
-      used: 88
+void describe("cached usage under SQLite locks", { concurrency: 2 }, () => {
+  void test("a fresh MCP server displays an aged snapshot under an exclusive SQLite lock and keeps refreshing", async (t) => {
+    const run = fixture();
+    t.after(run.cleanup);
+    await run.read({ age: 31 * 60_000, used: 20 });
+    await until(() => hasUsage(run.database, 20));
+    const stamp = dateLabel(run.database);
+    {
+      using lock = new DatabaseSync(run.database);
+      assert.equal(
+        lock.prepare("PRAGMA locking_mode").get()?.locking_mode,
+        "normal"
+      );
+      lock.exec("BEGIN EXCLUSIVE");
+      const locked = await run.read({ used: 60 });
+      t.diagnostic(`Locked response: ${locked.elapsed.toFixed(1)} ms`);
+      assert.ok(locked.elapsed < 1000, `${locked.elapsed} ms`);
+      assert.match(locked.text, /20\/100/u);
+      assert.ok(locked.text.includes(`cached ${stamp}`), locked.text);
+      const otherAccount = await run.read({
+        identity: "fixture-other-account",
+        used: 88
+      });
+      assert.doesNotMatch(otherAccount.text, /MiniMax|cached/u);
+      await delay(4200);
+      assert.equal(run.fetches(), 1);
+      lock.exec("ROLLBACK");
+    }
+    await until(() => hasUsage(run.database, 60));
+    const fresh = await run.read({ used: 61 });
+    assert.match(fresh.text, /60\/100/u);
+    assert.doesNotMatch(fresh.text, /cached| UTC/u);
+  });
+
+  void test("a restarted MCP server renders saved usage during a rollback-journal exclusive lock and refreshes after release", async (t) => {
+    const run = fixture();
+    t.after(run.cleanup);
+    await run.read({ age: 31 * 60_000, used: 20 });
+    await until(() => hasUsage(run.database, 20));
+    const stamp = dateLabel(run.database);
+    await withRollbackLock(run.database, "empty", async () => {
+      sqliteBusy(run.database);
+      assert.ok(!existsSync(`${run.database}-journal`));
+      const cached = await run.read({ used: 60 });
+      t.diagnostic(
+        `Rollback lock with saved usage: ${cached.elapsed.toFixed(1)} ms`
+      );
+      assert.ok(cached.elapsed < 1000, `${cached.elapsed} ms`);
+      assert.match(cached.text, /20\/100/u);
+      assert.ok(cached.text.includes(`cached ${stamp}`), cached.text);
+      const otherAccount = await run.read({
+        identity: "fixture-other-account",
+        used: 88
+      });
+      assert.doesNotMatch(otherAccount.text, /MiniMax|cached/u);
+      await delay(4200);
+      assert.equal(run.fetches(), 1);
     });
-    assert.doesNotMatch(otherAccount.text, /MiniMax|cached/u);
-    await delay(4200);
-    assert.equal(run.fetches(), 1);
-    lock.exec("ROLLBACK");
-  }
-  await until(() => hasUsage(run.database, 60));
-  const fresh = await run.read({ used: 61 });
-  assert.match(fresh.text, /60\/100/u);
-  assert.doesNotMatch(fresh.text, /cached| UTC/u);
+    await until(() => hasUsage(run.database, 60));
+    const refreshed = await run.read({ used: 61 });
+    assert.match(refreshed.text, /60\/100/u);
+    assert.doesNotMatch(refreshed.text, /cached| UTC/u);
+  });
 });
 
 void test("an abandoned live lease recovers when it expires", async (t) => {
@@ -611,36 +643,6 @@ void test("a detached waiter does not duplicate a successful refresh by another 
   assert.equal(run.fetches(), 2);
   const updated = await run.read({ used: 81 });
   assert.match(updated.text, /70\/100/u);
-});
-
-void test("a restarted MCP server renders saved usage during a rollback-journal exclusive lock and refreshes after release", async (t) => {
-  const run = fixture();
-  t.after(run.cleanup);
-  await run.read({ age: 31 * 60_000, used: 20 });
-  await until(() => hasUsage(run.database, 20));
-  const stamp = dateLabel(run.database);
-  await withRollbackLock(run.database, "empty", async () => {
-    sqliteBusy(run.database);
-    assert.ok(!existsSync(`${run.database}-journal`));
-    const cached = await run.read({ used: 60 });
-    t.diagnostic(
-      `Rollback lock with saved usage: ${cached.elapsed.toFixed(1)} ms`
-    );
-    assert.ok(cached.elapsed < 1000, `${cached.elapsed} ms`);
-    assert.match(cached.text, /20\/100/u);
-    assert.ok(cached.text.includes(`cached ${stamp}`), cached.text);
-    const otherAccount = await run.read({
-      identity: "fixture-other-account",
-      used: 88
-    });
-    assert.doesNotMatch(otherAccount.text, /MiniMax|cached/u);
-    await delay(4200);
-    assert.equal(run.fetches(), 1);
-  });
-  await until(() => hasUsage(run.database, 60));
-  const refreshed = await run.read({ used: 61 });
-  assert.match(refreshed.text, /60\/100/u);
-  assert.doesNotMatch(refreshed.text, /cached| UTC/u);
 });
 
 void test("a private journal copy recovers committed usage after rollback pages spill", async (t) => {
