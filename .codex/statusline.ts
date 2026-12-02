@@ -388,7 +388,13 @@ const runServer = async () => {
 if (process.argv[2] === "--refresh-usage") {
   process.on("error", reportAddonFailure);
   setTimeout(() => process.exit(1), CODEX_CONTENTION_WAIT_MS + 20_000).unref();
-  await collectAddons();
+  try {
+    await collectAddons();
+  } finally {
+    if (process.connected) {
+      process.disconnect?.();
+    }
+  }
 } else {
   await runServer();
 }
