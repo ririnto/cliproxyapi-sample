@@ -1,7 +1,10 @@
 import fs, { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import {
+  setInterval as interval,
+  setTimeout as delay
+} from "node:timers/promises";
 
 const log = process.env.FIXTURE_LOG ?? "";
 if (process.argv[2] === "--refresh-usage") {
@@ -51,9 +54,19 @@ globalThis.fetch = async (url, options) => {
     throw new Error("Unexpected provider request");
   }
   appendFileSync(log, "fetch\n");
-  await delay(Number(process.env.FIXTURE_DELAY ?? 0), undefined, {
-    signal: options?.signal ?? undefined
-  });
+  const release = process.env.FIXTURE_RELEASE ?? "";
+  const signal = options?.signal ?? undefined;
+  if (release === "") {
+    await delay(Number(process.env.FIXTURE_DELAY ?? 0), undefined, { signal });
+  } else {
+    for await (const file of interval(25, release, {
+      signal: AbortSignal.timeout(5000)
+    })) {
+      if (fs.existsSync(file)) {
+        break;
+      }
+    }
+  }
   return Response.json({
     base_resp: { status_code: 0 },
     model_remains: [
