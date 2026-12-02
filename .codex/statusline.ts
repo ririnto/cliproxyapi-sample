@@ -213,11 +213,13 @@ const reportAddonFailure = () => {
 };
 
 const runServer = async () => {
-  let refresh: Promise<void> | null = null;
+  let refreshReady: Promise<void> | null = null;
   let nextRefresh = 0;
   const providers: ProviderUpdate[] = [];
   const refreshAddons = async () => {
-    if (refresh === null && performance.now() >= nextRefresh) {
+    if (refreshReady === null && performance.now() >= nextRefresh) {
+      const ready = Promise.withResolvers<undefined>();
+      const reported = new Set<number>();
       const collect = async () => {
         const child = fork(import.meta.filename, ["--refresh-usage"], {
           detached: true,
@@ -234,26 +236,29 @@ const runServer = async () => {
             ) {
               providers[update.index] = update;
             }
+            reported.add(update.index);
+            if (
+              reported.size === providers.length &&
+              providers.some(({ rows }) => rows !== null && rows.length > 0)
+            ) {
+              ready.resolve(undefined);
+            }
           }
         });
         child.channel?.unref();
         child.unref();
         await once(child, "close");
       };
-      const collected = collect();
-      const reportFailure = async () => {
-        try {
-          await collected;
-        } catch {
-          reportAddonFailure();
-        }
-      };
-      refresh = reportFailure().finally(() => {
-        nextRefresh = performance.now() + 15_000;
-        refresh = null;
-      });
+      refreshReady = ready.promise;
+      void collect()
+        .catch(reportAddonFailure)
+        .finally(() => {
+          nextRefresh = performance.now() + 15_000;
+          refreshReady = null;
+          ready.resolve(undefined);
+        });
     }
-    await refresh;
+    await refreshReady;
   };
   const readFooter = async (state: unknown, deadline: number) => {
     let branch = "";

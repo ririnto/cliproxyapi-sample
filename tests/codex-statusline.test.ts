@@ -535,6 +535,7 @@ void test("slow fetch with an empty cache returns the basic footer and saves lat
   t.after(run.cleanup);
   const result = await run.read({ delay: 1550, used: 20 });
   t.diagnostic(`Cold response: ${result.elapsed.toFixed(1)} ms`);
+  assert.ok(result.elapsed >= 750, `${result.elapsed} ms`);
   assert.ok(result.elapsed < 1000, `${result.elapsed} ms`);
   assert.doesNotMatch(result.text, /MiniMax|cached/u);
   await until(() => hasUsage(run.database, 20));
@@ -588,6 +589,16 @@ void describe("cached usage under SQLite locks", { concurrency: 2 }, () => {
   void test("a restarted MCP server renders saved usage during a rollback-journal exclusive lock and refreshes after release", async (t) => {
     const run = fixture();
     t.after(run.cleanup);
+    writeFileSync(
+      path.join(run.home, ".codex", "statusline", "providers.json"),
+      JSON.stringify(
+        ["MiniMax", "MiniMax Alias"].map((name) => ({
+          name,
+          module: "minimax-usage.ts",
+          credentialEnv: "MINIMAX_API_KEY"
+        }))
+      )
+    );
     await run.read({ age: 31 * 60_000, used: 20 });
     await until(() => hasUsage(run.database, 20));
     const stamp = dateLabel(run.database);
@@ -599,7 +610,8 @@ void describe("cached usage under SQLite locks", { concurrency: 2 }, () => {
         `Rollback lock with saved usage: ${cached.elapsed.toFixed(1)} ms`
       );
       assert.ok(cached.elapsed < 1000, `${cached.elapsed} ms`);
-      assert.match(cached.text, /20\/100/u);
+      assert.match(cached.text, /MiniMax\s+5h 20\/100/u);
+      assert.match(cached.text, /MiniMax Alias\s+5h 20\/100/u);
       assert.ok(cached.text.includes(`cached ${stamp}`), cached.text);
       const otherAccount = await run.read({
         identity: "fixture-other-account",
