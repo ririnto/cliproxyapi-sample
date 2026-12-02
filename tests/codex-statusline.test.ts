@@ -18,11 +18,23 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import {
+  setTimeout as delay,
+  setImmediate as yieldToEventLoop
+} from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import {
+  renderFooter,
+  renderProvider
+} from "../.claude/statusline/codex-footer.ts";
 import { fetchUsage } from "../.claude/statusline/codex-usage.ts";
-import { withCodexUsageCache } from "../.claude/statusline/usage-cache.ts";
+import { fetchUsage as fetchMiniMaxUsage } from "../.claude/statusline/minimax-usage.ts";
+import type { Snapshot } from "../.claude/statusline/types.ts";
+import {
+  createUsageCache,
+  withCodexUsageCache
+} from "../.claude/statusline/usage-cache.ts";
 
 const entry = new URL("../.codex/statusline.ts", import.meta.url);
 const modules = new URL("../.codex/statusline/", import.meta.url);
@@ -43,8 +55,13 @@ const footerText = (result: Record<string, unknown>) => {
   assert.ok(typeof content.text === "string");
   const footer: unknown = JSON.parse(content.text);
   assert.ok(isRecord(footer) && Array.isArray(footer.children));
-  const children: unknown[] = footer.children;
-  const text = children
+  const text = renderText(footer.children);
+  assert.match(text, /Fixture Model/u);
+  return text;
+};
+
+const renderText = (children: readonly unknown[]) =>
+  children
     .flatMap((part) => {
       if (typeof part === "string") {
         return [part];
@@ -55,16 +72,14 @@ const footerText = (result: Record<string, unknown>) => {
     })
     .join("")
     .replaceAll("\u2060", "");
-  assert.match(text, /Fixture Model/u);
-  return text;
-};
 
-type Scenario = {
+interface Scenario {
   age?: number;
   delay?: number;
   identity?: string;
   scratchFailure?: boolean;
-} & ({ used: number } | { quota: Record<string, unknown> });
+  used: number;
+}
 
 const fixture = () => {
   const home = mkdtempSync(path.join(tmpdir(), "codex-statusline-"));
@@ -77,18 +92,10 @@ const fixture = () => {
     recursive: true,
     dereference: true
   });
-  const read = async (
-    scenario: Scenario,
-    followUp?: { preload: string; account: object; advanceClock: () => void }
-  ) => {
+  const read = async (scenario: Scenario, repeat = false) => {
     const server = spawn(
       process.execPath,
-      [
-        "--import",
-        provider.href,
-        ...(followUp === undefined ? [] : ["--import", followUp.preload]),
-        path.join(config, "statusline.ts")
-      ],
+      ["--import", provider.href, path.join(config, "statusline.ts")],
       {
         env: {
           HOME: home,
@@ -99,14 +106,10 @@ const fixture = () => {
           FIXTURE_LOG: log,
           FIXTURE_AGE: String(scenario.age ?? 0),
           FIXTURE_DELAY: String(scenario.delay ?? 0),
-          FIXTURE_QUOTA: JSON.stringify(
-            "quota" in scenario
-              ? scenario.quota
-              : {
-                  current_interval_total_count: 100,
-                  current_interval_usage_count: 100 - scenario.used
-                }
-          ),
+          FIXTURE_QUOTA: JSON.stringify({
+            current_interval_total_count: 100,
+            current_interval_usage_count: 100 - scenario.used
+          }),
           FIXTURE_SCRATCH_FAILURE: scenario.scratchFailure === true ? "1" : "0"
         },
         stdio: ["pipe", "pipe", "inherit"]
@@ -141,27 +144,20 @@ const fixture = () => {
         uri,
         _meta: {
           [stateKey]: {
-            thread: { model: { display_name: "Fixture Model" } },
-            account: followUp?.account
+            thread: { model: { display_name: "Fixture Model" } }
           }
         }
       };
-      let result = await request(2, "resources/read", params);
+      const text = footerText(await request(2, "resources/read", params));
       const elapsed = performance.now() - start;
-      if ("quota" in scenario || followUp !== undefined) {
+      if (repeat) {
         await until(() => events().some((event) => event.startsWith("exit ")));
-        result = await request(3, "resources/read", params);
+        assert.equal(
+          footerText(await request(3, "resources/read", params)),
+          text
+        );
       }
-      const text = footerText(result);
-      followUp?.advanceClock();
-      return {
-        text,
-        elapsed,
-        nextText:
-          followUp === undefined
-            ? undefined
-            : footerText(await request(4, "resources/read", params))
-      };
+      return { text, elapsed };
     } finally {
       stdout.close();
       server.stdin.end();
@@ -375,7 +371,7 @@ for (const account of ["custom", "default"]) {
             "plan_type": "plus",
             "rate_limit": {
               "primary_window": { "used_percent": 25 },
-              "secondary_window": { "used_percent": 130 }
+              "secondary_window": { "used_percent": 130, "reset_after_seconds": 121 }
             },
             "additional_rate_limits": [{
               "limit_name": "Invalid",
@@ -400,7 +396,7 @@ for (const account of ["custom", "default"]) {
     );
     assert.partialDeepStrictEqual(
       snapshot?.groups[0]?.metrics.find(({ label }) => label === "5h"),
-      { percentage: 130, type: "percentage" }
+      { percentage: 130, resetsInMs: 121_000, type: "percentage" }
     );
   });
 }
@@ -437,81 +433,84 @@ for (const { name, quota, shown, omitted } of [
     omitted: /7d/u
   }
 ]) {
-  void test(`MiniMax quota ${name}`, async (t) => {
-    const run = fixture();
-    t.after(run.cleanup);
-    const { text } = await run.read({ quota });
+  void test(`MiniMax quota ${name}`, async () => {
+    const snapshot = await fetchMiniMaxUsage(
+      { cache: false, credential: "fixture-account" },
+      {
+        requestJson: async () => {
+          const response = Response.json({
+            base_resp: { status_code: 0 },
+            model_remains: [{ model_name: "MiniMax-M*", ...quota }]
+          });
+          const payload: unknown = await response.json();
+          assert.ok(isRecord(payload));
+          return { payload, status: response.status };
+        },
+        withUsageCache: withCodexUsageCache
+      }
+    );
+    const rows = [renderProvider(0, null, snapshot, "MiniMax", null)];
+    const text = renderText(renderFooter({}, "", rows, Date.now()).children);
     assert.match(text, shown);
     assert.doesNotMatch(text, omitted);
   });
 }
 
 void test("provider reset countdown decreases on successive footer reads", async (t) => {
-  const run = fixture();
-  t.after(run.cleanup);
   const now = Date.UTC(2026, 0, 1);
-  const resetSeconds = 121;
-  const clock = path.join(run.home, "clock");
-  const preload = path.join(run.home, "clock.mjs");
-  writeFileSync(clock, String(now));
-  writeFileSync(
-    preload,
-    `import { appendFileSync, readFileSync } from "node:fs";
-Date.now = () => Number(readFileSync(new URL("clock", import.meta.url), "utf8"));
-const fetchProvider = globalThis.fetch;
-globalThis.fetch = async (url, options) => {
-  if (url !== "https://chatgpt.com/backend-api/wham/usage") {
-    return await fetchProvider(url, options);
-  }
-  appendFileSync(new URL("requests", import.meta.url), "fetch\\n");
-  return Response.json({
-    rate_limit: {
-      secondary_window: {
-        limit_window_seconds: 18000,
-        reset_after_seconds: ${resetSeconds},
-        used_percent: 130
-      },
-      primary_window: { used_percent: 25 }
-    }
-  });
-};
-`
-  );
-  writeFileSync(
-    path.join(run.home, ".codex", "auth.json"),
-    JSON.stringify({
-      tokens: { account_id: "fixture-account", access_token: "fixture-token" }
-    })
-  );
-  const { text, nextText } = await run.read(
-    { used: 20 },
-    {
-      preload,
-      advanceClock: () => {
-        writeFileSync(clock, String(now + 2000));
-      },
-      account: {
-        rate_limits: [
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const fiveHour = {
+    type: "percentage",
+    label: "5h",
+    percentage: 130,
+    resetsInMs: 121_000
+  };
+  const sevenDay = { type: "percentage", label: "7d", percentage: 25 };
+  const miniMax = { type: "usage", label: "5h", used: 20, total: 100 };
+  const providers = [
+    renderProvider(
+      0,
+      null,
+      { groups: [{ metrics: [miniMax] }] },
+      "MiniMax",
+      null
+    ),
+    renderProvider(
+      1,
+      null,
+      {
+        groups: [
           {
-            limit_id: "codex",
-            limit_name: "Native",
-            primary_limit: {
-              used_percent: 130,
-              window_minutes: 300,
-              resets_at: now / 1000 + resetSeconds
-            },
-            secondary_limit: { used_percent: 50, window_minutes: 10_080 }
+            deduplicateWithNativeQuota: true,
+            metrics: [fiveHour, sevenDay]
           }
         ]
-      }
+      },
+      "ChatGPT",
+      null
+    )
+  ];
+  const state = {
+    account: {
+      rate_limits: [
+        {
+          limit_id: "codex",
+          limit_name: "Native",
+          primary_limit: {
+            used_percent: 130,
+            window_minutes: 300,
+            resets_at: now / 1000 + 121
+          },
+          secondary_limit: { used_percent: 50, window_minutes: 10_080 }
+        }
+      ]
     }
+  };
+  const text = renderText(renderFooter(state, "", providers, now).children);
+  t.mock.timers.setTime(now + 2000);
+  const nextText = renderText(
+    renderFooter(state, "", providers, Date.now()).children
   );
-  assert.notEqual(nextText, undefined);
-  assert.equal(
-    run.events().filter((event) => event.startsWith("worker ")).length,
-    1
-  );
-  assert.equal(run.fetches(), 2);
   await t.test("usage and native quota deduplication stay the same", () => {
     for (const footer of [text, nextText]) {
       assert.match(footer, /MiniMax\s+5h 20\/100/u);
@@ -532,7 +531,14 @@ void test("slow fetch with an empty cache returns the basic footer and saves lat
   assert.ok(result.elapsed < 1000, `${result.elapsed} ms`);
   assert.doesNotMatch(result.text, /MiniMax|cached/u);
   await until(() => hasUsage(run.database, 20));
-  const fresh = await run.read({ used: 21 });
+  const workers = run
+    .events()
+    .filter((event) => event.startsWith("worker ")).length;
+  const fresh = await run.read({ used: 21 }, true);
+  assert.equal(
+    run.events().filter((event) => event.startsWith("worker ")).length,
+    workers + 1
+  );
   assert.match(fresh.text, /20\/100/u);
   assert.doesNotMatch(fresh.text, /cached| UTC/u);
   assert.equal(run.fetches(), 1);
@@ -603,27 +609,60 @@ void describe("cached usage under SQLite locks", { concurrency: 2 }, () => {
   });
 });
 
+const usageSnapshot = (percentage: number): Snapshot => ({
+  groups: [{ metrics: [{ label: "5h", percentage, type: "percentage" }] }]
+});
+
 void test("an abandoned live lease recovers when it expires", async (t) => {
-  const run = fixture();
-  t.after(run.cleanup);
-  await run.read({ age: 31 * 60_000, delay: 1200, used: 20 });
-  await until(
-    () =>
-      hasUsage(run.database, 20) &&
-      run.events().some((event) => event.startsWith("exit "))
-  );
-  {
-    using db = new DatabaseSync(run.database);
-    db.prepare("UPDATE usage SET lease_until = ?, lease_token = ?").run(
-      Date.now() + 1800,
-      "abandoned-fixture-lease"
+  t.mock.timers.enable({
+    apis: ["Date", "setTimeout"],
+    now: Date.UTC(2026, 0, 1)
+  });
+  using db = new DatabaseSync(":memory:");
+  const cache = createUsageCache(true, () => ({
+    use: (_mode, operation) => operation(db),
+    remember: t.mock.fn(),
+    recover: () => null
+  }));
+  const cached: (Snapshot | null)[] = [];
+  let fetches = 0;
+  const read = async (percentage: number) =>
+    await cache(
+      "minimax",
+      "fixture-account",
+      {
+        fetch: () => {
+          fetches += 1;
+          return new Response();
+        },
+        onCachedUsage: (_key, saved) => {
+          cached.push(saved);
+        }
+      },
+      async ({ fetch }) => {
+        await fetch?.("https://fixture.invalid", {
+          headers: {},
+          method: "GET",
+          signal: new AbortController().signal
+        });
+        return usageSnapshot(percentage);
+      }
     );
-  }
-  const waiting = await run.read({ used: 65 });
-  t.diagnostic(`Leased response: ${waiting.elapsed.toFixed(1)} ms`);
-  assert.match(waiting.text, /20\/100/u);
-  await until(() => hasUsage(run.database, 65));
-  assert.equal(run.fetches(), 2);
+  await read(20);
+  t.mock.timers.tick(30_000);
+  db.prepare("UPDATE usage SET lease_until = ?, lease_token = ?").run(
+    Date.now() + 1800,
+    "abandoned-fixture-lease"
+  );
+  const waiting = read(65);
+  assert.deepEqual(cached.at(-1)?.groups, usageSnapshot(20).groups);
+  t.mock.timers.tick(1799);
+  await yieldToEventLoop();
+  assert.equal(fetches, 1);
+  t.mock.timers.tick(250);
+  const refreshed = await waiting;
+  assert.deepEqual(refreshed?.groups, usageSnapshot(65).groups);
+  assert.equal(fetches, 2);
 });
 
 void test("a detached waiter does not duplicate a successful refresh by another worker", async (t) => {
