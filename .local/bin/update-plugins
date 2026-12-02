@@ -896,7 +896,8 @@ def update_tool(
                 )
             else:
                 try:
-                    current = inventory(tool, home, args.timeout, env)
+                    if current is None:
+                        current = inventory(tool, home, args.timeout, env)
                     verify(user_job, reported[user_job], current)
                     row = scoped_row(original, current)
                     if (
@@ -936,6 +937,7 @@ def update_tool(
                         "removed inherited registration; user installation and data retained",
                     )
                 except DATA_ERRORS as error:
+                    current = None
                     blocked.add(original.target)
                     record(results, cleanup, "failed", str(error))
     for plugin, paths in native_before.items():
