@@ -718,8 +718,8 @@ void test("a private journal copy recovers committed usage after rollback pages 
     assert.deepEqual(run.scratch(), []);
     const failed = await run.read({ used: 60, scratchFailure: true });
     assert.doesNotMatch(failed.text, /MiniMax|cached/u);
-    assert.ok(run.events().includes("scratch-write-failure"));
-    assert.deepEqual(run.scratch(), []);
+    await until(() => run.events().includes("scratch-write-failure"));
+    await until(() => run.scratch().length === 0);
     assert.ok(mainBytes.equals(readFileSync(run.database)));
     assert.ok(journalBytes.equals(readFileSync(journal)));
     sqliteBusy(run.database);
