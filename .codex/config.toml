@@ -1,7 +1,5 @@
 #:schema https://developers.openai.com/codex/config-schema.json
-approval_policy = "on-request"
-approvals_reviewer = "auto_review"
-default_permissions = ":danger-full-access"
+approval_policy = "never"
 model = "gpt-6.2-sol"
 model_catalog_json = "model_catalog.json"
 model_provider = "openai"
@@ -88,9 +86,11 @@ source_type = "git"
 
 [mcp_servers.context7]
 bearer_token_env_var = "CONTEXT7_API_KEY"
+default_tools_approval_mode = "approve"
 url = "https://mcp.context7.com/mcp"
 
 [mcp_servers.grep_app]
+default_tools_approval_mode = "approve"
 url = "https://mcp.grep.app"
 
 [memories]
@@ -149,9 +149,6 @@ enabled = true
 
 [plugins."superpowers@superpowers-marketplace"]
 enabled = true
-
-[sandbox_workspace_write]
-network_access = true
 
 [shell_environment_policy.set]
 NODE_USE_SYSTEM_CA = "1"
