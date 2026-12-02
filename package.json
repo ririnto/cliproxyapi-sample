@@ -16,7 +16,7 @@
     "generate:config": "node cliproxyapi/generate-config.ts",
     "generate:model-catalog": "node scripts/update-model-catalog.ts",
     "pre-commit": "pnpm check",
-    "pre-push": "pnpm check",
+    "pre-push": "node scripts/check-with-cache.ts",
     "prepare": "husky"
   },
   "devDependencies": {
