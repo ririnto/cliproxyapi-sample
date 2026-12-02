@@ -129,8 +129,9 @@ NODE_USE_SYSTEM_CA = "1"
 `shell_environment_policy.set`의 `NODE_USE_SYSTEM_CA`는 Codex가 실행한 셸 명령에서 Node.js가 시스템 CA 인증서를 사용하도록 설정한다.
 새 Codex 세션에서 `/model`을 열어 `gpt-6.2-sol`, GLM-5.4, GLM-5.3-Flash가 표시되는지 확인한다.
 
-전체 파일을 적용하면 `approval_policy = "on-request"`와 `sandbox_mode = "danger-full-access"`도 적용된다.
-Codex는 승인을 요청할 수 있고, 실행한 명령은 사용자 권한으로 파일과 네트워크에 접근한다.
+전체 파일을 적용하면 `approval_policy = "never"`와 `sandbox_mode = "danger-full-access"`도 적용된다.
+Codex는 사용자 승인 요청을 띄우지 않으며, 실행한 명령은 사용자 권한으로 파일과 네트워크에 접근한다.
+앱 도구와 설정에 포함된 MCP 서버의 도구도 기본 승인 모드를 `approve`로 사용한다.
 [OpenCode V2 설정](opencode.json)은 모든 작업과 리소스에 `allow`를 지정한다.
 두 클라이언트의 유효 권한은 프로젝트 신뢰 및 조직 정책의 영향도 받는다.
 
