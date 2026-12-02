@@ -4,7 +4,7 @@
   "scripts": {
     "check": "run-p --continue-on-error check:*",
     "check:codex-statusline": "node --test tests/codex-statusline.test.ts",
-    "check:markdown-profile": "node --test tests/markdown-profile.test.ts tests/no-em-dash.test.ts",
+    "check:markdown-profile": "node --test tests/markdown-profile.test.ts",
     "check:markdownlint-cli2": "markdownlint-cli2",
     "check:typescript-scripts": "node scripts/check-typescript-scripts.ts",
     "check:ultracite": "ultracite check",

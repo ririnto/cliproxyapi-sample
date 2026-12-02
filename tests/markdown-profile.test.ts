@@ -7,6 +7,7 @@ import type { Rule } from "markdownlint";
 import { lint } from "markdownlint/sync";
 
 import noBoxDrawing from "../rules/no-box-drawing.ts";
+import noEmDash from "../rules/no-em-dash.ts";
 import noRelativeSkillLinks from "../rules/no-relative-skill-links.ts";
 import proseFormat from "../rules/prose-format.ts";
 import tableSeparators from "../rules/table-separators.ts";
@@ -79,3 +80,31 @@ await test("fixes table delimiter widths while preserving alignment", () => {
   );
   assert.deepEqual(check(tableSeparators, fixed), []);
 });
+
+// Adapted from the Harness pnpm profile to use the Node.js test runner.
+for (const [markdown, locations] of [
+  ["Read the guide \u2014 then run the check.\n", [[1, 16]]],
+  ["Read the guide, then run the check.\n", []],
+  ["# A heading \u2014 an example\n", []],
+  ['> A quoted \u2014 phrase.\n\n"An exact \u2014 quotation."\n', []],
+  ["Use `input \u2014 output` here.\n", []],
+  ["Use <code>input \u2014 output</code> here.\n", [[1, 17]]],
+  ["```text\nInput \u2014 output\n```\n", []],
+  ["Use [the guide](https://example.org/a\u2014b).\n", []],
+  [
+    "\u2014 outside quotes.\n\n> [!NOTE]\n> Alert \u2014 text.\n",
+    [
+      [1, 1],
+      [4, 9]
+    ]
+  ]
+] as const) {
+  void test(`checks em-dash locations in ${JSON.stringify(markdown)}`, () => {
+    const errors = check(noEmDash, markdown);
+    assert.deepEqual(
+      errors.map(({ errorRange, lineNumber }) => [lineNumber, errorRange?.[0]]),
+      locations
+    );
+    assert.equal(applyFixes(markdown, errors), markdown);
+  });
+}

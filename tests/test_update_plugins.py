@@ -1,5 +1,4 @@
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -103,10 +102,10 @@ class UpdatePluginsTest(unittest.TestCase):
         self.bin = self.root / "bin"
         for path in (self.claude, self.codex, self.bin):
             path.mkdir()
-        for tool in ("claude", "codex"):
-            command = self.bin / tool
-            command.write_text(f"#!{sys.executable}\n" + FAKE_PLUGIN_CLI)
-            command.chmod(0o700)
+        claude = self.bin / "claude"
+        claude.write_text(f"#!{sys.executable}\n" + FAKE_PLUGIN_CLI)
+        claude.chmod(0o700)
+        (self.bin / "codex").symlink_to(claude.name)
 
     def run_updater(self, *args):
         report = self.root / "report.json"
@@ -128,26 +127,24 @@ class UpdatePluginsTest(unittest.TestCase):
             for r in json.loads(report.read_text())["results"]
         ]
 
-    def configure_claude(self, rows, markets=("market",), enabled=None):
-        (self.claude / "settings.json").write_text(json.dumps({
-            "extraKnownMarketplaces": {market: {} for market in markets},
-            "enabledPlugins": enabled or {},
-        }))
-        (self.claude / "fixture.json").write_text(json.dumps({
-            "markets": [{"name": market} for market in markets],
-            "rows": rows,
-        }))
-
-    def configure_codex(self, rows, markets):
-        (self.codex / "config.toml").touch()
-        (self.codex / "fixture.json").write_text(json.dumps({"markets": markets, "rows": rows}))
+    def configure(self, home, rows, markets=("market",), *, enabled=None):
+        if home == self.claude:
+            (home / "settings.json").write_text(json.dumps({
+                "extraKnownMarketplaces": dict.fromkeys(markets, {}),
+                "enabledPlugins": enabled or {},
+            }))
+            markets = [{"name": market} for market in markets]
+        else:
+            (home / "config.toml").touch()
+        (home / "fixture.json").write_text(json.dumps({"markets": list(markets), "rows": rows}))
 
     def test_dry_run_keeps_scope_and_marketplace_selection(self):
         first = self.root / "first"
         second = self.root / "second"
         first.mkdir()
         second.mkdir()
-        self.configure_claude(
+        self.configure(
+            self.claude,
             [
                 {"id": "invalid", "scope": "user"},
                 {"id": "../invalid@market", "scope": "user"},
@@ -162,7 +159,8 @@ class UpdatePluginsTest(unittest.TestCase):
                 },
             ]
         )
-        self.configure_codex(
+        self.configure(
+            self.codex,
             [
                 {
                     "pluginId": "selected@recover",
@@ -218,12 +216,14 @@ class UpdatePluginsTest(unittest.TestCase):
                 rows.append(
                     dict(registered, scope="project", projectPath=str(project), installPath=None)
                 )
-        self.configure_claude(
-            rows, ("market", "broken"), {"pruned@market": True, "unverified@market": True}
+        self.configure(
+            self.claude, rows, ("market", "broken"),
+            enabled={"pruned@market": True, "unverified@market": True},
         )
         transient = self.codex / "plugins" / "cache" / "local" / "transient" / "1.0.0"
         transient.mkdir(parents=True)
-        self.configure_codex(
+        self.configure(
+            self.codex,
             [
                 {
                     "pluginId": "transient@local",
