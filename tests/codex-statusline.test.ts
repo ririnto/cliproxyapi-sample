@@ -219,7 +219,7 @@ const withRollbackLock = async (
     | "wal-empty"
     | "wal-partial"
     | "wal-corrupt",
-  verification: () => Promise<void>
+  verification: () => void | Promise<void>
 ) => {
   const holder = spawn(
     process.execPath,
@@ -733,245 +733,239 @@ void test("a private journal copy recovers committed usage after rollback pages 
   assert.equal(db.prepare("PRAGMA journal_mode").get()?.journal_mode, "wal");
 });
 
-void test("a clean locked legacy database with no journal or WAL shows committed usage", async (t) => {
-  const source = fixture();
-  const run = fixture();
-  t.after(source.cleanup);
-  t.after(run.cleanup);
-  await source.read({ age: 31 * 60_000, used: 20 });
-  await until(() => hasUsage(source.database, 20));
-  const stamp = dateLabel(source.database);
-  copyLegacyDatabase(source.database, run.database);
-  await withRollbackLock(run.database, "empty", async () => {
-    const mainBytes = readFileSync(run.database);
-    assert.ok(!existsSync(`${run.database}-journal`));
-    assert.ok(!existsSync(`${run.database}-wal`));
-    sqliteBusy(run.database);
-    assert.equal(hasUsage(run.database, 20), false);
-    const response = await run.read({ used: 60 });
-    t.diagnostic(`Clean rollback lock: ${response.elapsed.toFixed(1)} ms`);
-    assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
-    assert.match(response.text, /20\/100/u);
-    assert.ok(response.text.includes(`cached ${stamp}`), response.text);
-    assert.deepEqual(run.scratch(), []);
-    assert.ok(mainBytes.equals(readFileSync(run.database)));
-    assert.ok(!existsSync(`${run.database}-journal`));
-    assert.ok(!existsSync(`${run.database}-wal`));
-    sqliteBusy(run.database);
-    assert.equal(run.fetches(), 0);
-  });
-  await until(() => hasUsage(run.database, 60));
-});
-
-void test("a rollback journal with its record count through EOF recovers committed usage", async (t) => {
-  const source = fixture();
-  const run = fixture();
-  t.after(source.cleanup);
-  t.after(run.cleanup);
-  await source.read({ age: 31 * 60_000, used: 20 });
-  await until(() => hasUsage(source.database, 20));
-  copyLegacyDatabase(source.database, run.database);
-  await withRollbackLock(run.database, "journal-to-eof", async () => {
-    const journal = `${run.database}-journal`;
-    const before = readFileSync(run.database);
-    const companion = readFileSync(journal);
-    assert.ok(before.includes(Buffer.from('"used":90')));
-    assert.equal(companion.readUInt32BE(8), 0xff_ff_ff_ff);
-    const records = companion.length - companion.readUInt32BE(20);
-    const recordSize = companion.readUInt32BE(24) + 8;
-    assert.ok(records > recordSize && records % recordSize === 0);
-    sqliteBusy(run.database);
-    const control = path.join(run.home, "sqlite-journal-control.sqlite");
-    cpSync(run.database, control);
-    cpSync(journal, `${control}-journal`);
-    {
-      using db = new DatabaseSync(control);
-      const row = db.prepare("SELECT snapshot FROM usage").get();
-      assert.match(String(row?.snapshot), /"used":20/u);
-      assert.equal(
-        db.prepare("PRAGMA quick_check(1)").get()?.quick_check,
-        "ok"
-      );
-    }
-    const response = await run.read({ used: 60 });
-    t.diagnostic(`Rollback through EOF: ${response.elapsed.toFixed(1)} ms`);
-    assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
-    assert.match(response.text, /20\/100/u);
-    assert.doesNotMatch(response.text, /90\/100/u);
-    assert.deepEqual(run.scratch(), []);
-    assert.ok(before.equals(readFileSync(run.database)));
-    assert.ok(companion.equals(readFileSync(journal)));
-    sqliteBusy(run.database);
-  });
-  await until(() => hasUsage(run.database, 60));
-});
-
-for (const mode of ["corrupt", "truncated"] as const) {
-  void test(`a ${mode} rollback journal cannot expose spilled usage`, async (t) => {
-    const source = fixture();
-    const run = fixture();
-    t.after(source.cleanup);
-    t.after(run.cleanup);
-    await source.read({ age: 31 * 60_000, used: 20 });
-    await until(() => hasUsage(source.database, 20));
-    copyLegacyDatabase(source.database, run.database);
-    await withRollbackLock(run.database, mode, async () => {
-      const journal = `${run.database}-journal`;
-      const before = readFileSync(run.database);
-      const companion = readFileSync(journal);
-      assert.ok(before.includes(Buffer.from('"used":90')));
-      if (mode === "truncated") {
-        const expected =
-          companion.readUInt32BE(20) +
-          companion.readUInt32BE(8) * (companion.readUInt32BE(24) + 8);
-        assert.equal(companion.length, expected - 1);
-      }
-      sqliteBusy(run.database);
-      const response = await run.read({ used: 60 });
-      assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
-      assert.doesNotMatch(response.text, /MiniMax|cached/u);
-      assert.deepEqual(run.scratch(), []);
-      assert.ok(before.equals(readFileSync(run.database)));
-      assert.ok(companion.equals(readFileSync(journal)));
-      sqliteBusy(run.database);
-    });
-    await until(() => hasUsage(run.database, 60));
-  });
-}
-
-for (const [missing, description] of [
+const recoveryCases = [
   [
-    false,
+    "empty",
+    20,
+    "a clean locked legacy database with no journal or WAL shows committed usage"
+  ],
+  [
+    "journal-to-eof",
+    20,
+    "a rollback journal with its record count through EOF recovers committed usage"
+  ],
+  ["corrupt", null, "a corrupt rollback journal cannot expose spilled usage"],
+  [
+    "truncated",
+    null,
+    "a truncated rollback journal cannot expose spilled usage"
+  ],
+  [
+    "wal-empty",
+    20,
     "a checkpointed empty WAL under an exclusive lock shows committed usage"
   ],
-  [true, "a missing WAL under an exclusive lock uses the basic footer"]
-] as const) {
-  void test(description, async (t) => {
-    const source = fixture();
-    const run = fixture();
-    t.after(source.cleanup);
-    t.after(run.cleanup);
-    await source.read({ age: 31 * 60_000, used: 20 });
-    await until(() => hasUsage(source.database, 20));
-    copyLegacyDatabase(source.database, run.database);
-    await withRollbackLock(run.database, "wal-empty", async () => {
-      const wal = `${run.database}-wal`;
-      const hiddenWal = `${wal}.fixture-hidden`;
-      const before = readFileSync(run.database);
-      const companion = statSync(wal, { bigint: true });
-      assert.equal(companion.size, 0n);
-      assert.equal(before[18], 2);
-      assert.equal(before[19], 2);
-      assert.ok(before.includes(Buffer.from('"used":20')));
-      assert.ok(!before.includes(Buffer.from('"used":90')));
-      assert.ok(!existsSync(`${run.database}-journal`));
-      assert.ok(
-        !existsSync(
-          path.join(path.dirname(run.database), "usage-fallback.sqlite")
-        )
-      );
-      if (missing) {
-        renameSync(wal, hiddenWal);
-      }
-      try {
-        sqliteBusy(run.database);
-        assert.equal(existsSync(wal), !missing);
-        const response = await run.read({ used: 60 });
-        t.diagnostic(
-          `Checkpointed WAL (${missing ? "missing" : "empty"}): ${response.elapsed.toFixed(1)} ms`
-        );
-        assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
-        assert.doesNotMatch(response.text, /60\/100|90\/100/u);
-        if (missing) {
-          assert.doesNotMatch(response.text, /MiniMax|cached/u);
-          assert.ok(!existsSync(wal));
-        } else {
-          assert.match(response.text, /20\/100/u);
-          const after = statSync(wal, { bigint: true });
-          assert.equal(after.dev, companion.dev);
-          assert.equal(after.ino, companion.ino);
-          assert.equal(after.size, 0n);
-          assert.equal(after.mtimeNs, companion.mtimeNs);
-          assert.equal(after.ctimeNs, companion.ctimeNs);
-        }
-        assert.deepEqual(run.scratch(), []);
-        assert.ok(before.equals(readFileSync(run.database)));
-        assert.equal(run.fetches(), 0);
-        sqliteBusy(run.database);
-      } finally {
-        if (missing) {
-          renameSync(hiddenWal, wal);
-        }
-      }
-    });
-    await until(() => hasUsage(run.database, 60));
-  });
-}
-
-for (const [mode, description] of [
+  [
+    "wal-missing",
+    null,
+    "a missing WAL under an exclusive lock uses the basic footer"
+  ],
   [
     "wal",
+    40,
     "a first read under a busy WAL lock serves the last commit and skips uncommitted frames"
   ],
   [
     "wal-partial",
+    40,
     "a trailing partial WAL frame does not hide the last validated commit"
   ],
   [
     "wal-corrupt",
+    null,
     "a complete corrupt WAL frame cannot expose uncommitted usage"
   ]
-] as const) {
-  void test(description, async (t) => {
-    const source = fixture();
-    const run = fixture();
-    t.after(source.cleanup);
-    t.after(run.cleanup);
-    await source.read({ age: 31 * 60_000, used: 20 });
-    await until(() => hasUsage(source.database, 20));
-    copyLegacyDatabase(source.database, run.database);
-    await withRollbackLock(run.database, mode, async () => {
-      const wal = `${run.database}-wal`;
-      const before = readFileSync(run.database);
-      const companion = readFileSync(wal);
-      const frameSize = companion.readUInt32BE(8) + 24;
+] as const;
+
+const snapshotAt = (used: number): Snapshot => ({
+  groups: [{ metrics: [{ label: "5h", total: 100, type: "usage", used }] }]
+});
+
+const assertRecoveryInput = (
+  mode: (typeof recoveryCases)[number][0],
+  database: string,
+  before: Buffer,
+  bytes: Buffer | null
+) => {
+  const wal = `${database}-wal`;
+  const journal = `${database}-journal`;
+  if (mode === "empty") {
+    assert.equal(bytes, null);
+    assert.ok(!existsSync(wal));
+  } else if (mode.startsWith("wal")) {
+    assert.equal(before[18], 2);
+    assert.equal(before[19], 2);
+    assert.ok(!existsSync(journal));
+    assert.ok(before.includes(Buffer.from('"used":20')));
+    assert.ok(!before.includes(Buffer.from('"used":90')));
+    if (mode === "wal-empty") {
+      assert.equal(bytes?.length, 0);
+    } else if (mode !== "wal-missing") {
+      assert.ok(bytes);
+      const frameSize = bytes.readUInt32BE(8) + 24;
       assert.equal(
-        (companion.length - 32) % frameSize,
+        (bytes.length - 32) % frameSize,
         mode === "wal-partial" ? 24 : 0
       );
-      assert.ok(before.includes(Buffer.from('"used":20')));
-      assert.ok(companion.includes(Buffer.from('"used":40')));
-      assert.ok(companion.includes(Buffer.from('"used":90')));
-      assert.ok(
-        !existsSync(
-          path.join(path.dirname(run.database), "usage-fallback.sqlite")
-        )
-      );
-      sqliteBusy(run.database);
-      const response = await run.read({ used: 60 });
-      t.diagnostic(
-        `Busy WAL recovery (${mode}): ${response.elapsed.toFixed(1)} ms`
-      );
-      assert.ok(response.elapsed < 1000, `${response.elapsed} ms`);
-      if (mode === "wal-corrupt") {
-        assert.doesNotMatch(response.text, /MiniMax|cached/u);
+      assert.ok(bytes.includes(Buffer.from('"used":40')));
+      assert.ok(bytes.includes(Buffer.from('"used":90')));
+    }
+  } else {
+    assert.ok(bytes);
+    assert.ok(before.includes(Buffer.from('"used":90')));
+    if (mode === "journal-to-eof" || mode === "truncated") {
+      const count = bytes.readUInt32BE(8);
+      const size = bytes.readUInt32BE(24) + 8;
+      const records = bytes.length - bytes.readUInt32BE(20);
+      if (mode === "journal-to-eof") {
+        assert.equal(count, 0xff_ff_ff_ff);
+        assert.ok(records > size && records % size === 0);
+        const control = `${database}.control`;
+        cpSync(database, control);
+        cpSync(journal, `${control}-journal`);
+        using db = new DatabaseSync(control);
+        assert.match(
+          String(db.prepare("SELECT snapshot FROM usage").get()?.snapshot),
+          /"used":20/u
+        );
+        assert.equal(
+          db.prepare("PRAGMA quick_check(1)").get()?.quick_check,
+          "ok"
+        );
       } else {
-        assert.match(response.text, /40\/100/u);
-        assert.doesNotMatch(response.text, /20\/100|90\/100/u);
+        assert.equal(records, count * size - 1);
       }
-      if (mode === "wal") {
-        const other = await run.read({
-          identity: "fixture-other-account",
-          used: 61
-        });
-        assert.doesNotMatch(other.text, /MiniMax|cached/u);
-      }
-      assert.deepEqual(run.scratch(), []);
-      assert.ok(before.equals(readFileSync(run.database)));
-      assert.ok(companion.equals(readFileSync(wal)));
-      sqliteBusy(run.database);
+    }
+  }
+};
+
+for (const [mode, expected, description] of recoveryCases) {
+  void test(description, async (t) => {
+    const home = mkdtempSync(path.join(tmpdir(), "codex-statusline-recovery-"));
+    t.after(() => {
+      rmSync(home, { force: true, recursive: true });
     });
-    await until(() => hasUsage(run.database, 60));
+    const database = path.join(home, "usage.sqlite");
+    const fallback = path.join(home, "usage-fallback.sqlite");
+    const now = Date.now();
+    let fetches = 0;
+    const read = async (
+      used: number,
+      at: number,
+      onCachedUsage?: (key: string, snapshot: Snapshot | null) => void,
+      account = "fixture-account"
+    ) =>
+      await withCodexUsageCache(
+        "minimax",
+        account,
+        {
+          cacheDir: home,
+          fetch: () => {
+            fetches += 1;
+            return new Response();
+          },
+          now: at,
+          onCachedUsage
+        },
+        async ({ fetch }) => {
+          await fetch?.("https://fixture.invalid", {
+            headers: {},
+            method: "GET",
+            signal: new AbortController().signal
+          });
+          return snapshotAt(used);
+        }
+      );
+    const seededAt = now - 31 * 60_000;
+    await read(20, seededAt);
+    assert.ok(hasUsage(database, 20));
+    rmSync(fallback);
+    const wal = `${database}-wal`;
+    const journal = `${database}-journal`;
+    const companion = mode.startsWith("wal") ? wal : journal;
+    const hiddenWal = `${wal}.fixture-hidden`;
+    const refreshes: ReturnType<typeof read>[] = [];
+    try {
+      await withRollbackLock(
+        database,
+        mode === "wal-missing" ? "wal-empty" : mode,
+        () => {
+          const before = readFileSync(database);
+          const emptyWal =
+            mode === "wal-empty" || mode === "wal-missing"
+              ? statSync(wal, { bigint: true })
+              : null;
+          assert.equal(emptyWal?.size ?? 0n, 0n);
+          if (mode === "wal-missing") {
+            renameSync(wal, hiddenWal);
+          }
+          try {
+            const bytes = existsSync(companion)
+              ? readFileSync(companion)
+              : null;
+            assertRecoveryInput(mode, database, before, bytes);
+            sqliteBusy(database);
+            assert.ok(!existsSync(fallback));
+            const observations: (Snapshot | null)[] = [];
+            const start = performance.now();
+            refreshes.push(
+              read(60, now, (_key, snapshot) => {
+                observations.push(snapshot);
+              })
+            );
+            const elapsed = performance.now() - start;
+            t.diagnostic(
+              `SQLite cache read (${mode}): ${elapsed.toFixed(1)} ms`
+            );
+            assert.ok(elapsed < 1000, `${elapsed} ms`);
+            assert.deepEqual(observations, [
+              expected === null
+                ? null
+                : { ...snapshotAt(expected), fetchedAt: seededAt }
+            ]);
+            if (mode === "wal") {
+              const otherAccount: (Snapshot | null)[] = [];
+              refreshes.push(
+                read(
+                  61,
+                  now,
+                  (_key, snapshot) => {
+                    otherAccount.push(snapshot);
+                  },
+                  "fixture-other-account"
+                )
+              );
+              assert.deepEqual(otherAccount, [null]);
+            }
+            assert.equal(fetches, 1);
+            assert.deepEqual(readFileSync(database), before);
+            if (bytes === null) {
+              assert.ok(!existsSync(companion));
+            } else {
+              assert.deepEqual(readFileSync(companion), bytes);
+            }
+            if (mode === "wal-empty" && emptyWal !== null) {
+              const { dev, ino, mtimeNs, ctimeNs } = emptyWal;
+              assert.partialDeepStrictEqual(statSync(wal, { bigint: true }), {
+                dev,
+                ino,
+                mtimeNs,
+                ctimeNs
+              });
+            }
+            sqliteBusy(database);
+          } finally {
+            if (mode === "wal-missing") {
+              renameSync(hiddenWal, wal);
+            }
+          }
+        }
+      );
+    } finally {
+      await Promise.all(refreshes);
+    }
+    assert.ok(hasUsage(database, 60));
+    assert.equal(fetches, mode === "wal" ? 3 : 2);
   });
 }
 
