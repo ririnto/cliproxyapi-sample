@@ -13,6 +13,7 @@ import {
   statSync,
   writeFileSync
 } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const git = (...args: string[]) =>
@@ -40,8 +41,11 @@ const cacheKey = (): string | undefined => {
     return undefined;
   }
   try {
+    const tempDirectory = tmpdir();
+    const tempStats = statSync(tempDirectory, { bigint: true });
     const changes = git("status", "--porcelain=v1", "-z", "--ignored=matching");
     if (
+      !tempStats.isDirectory() ||
       changes
         .split("\0")
         .some(
@@ -50,8 +54,9 @@ const cacheKey = (): string | undefined => {
             entry !== "!! node_modules/" &&
             !entry.startsWith("!! .husky/_/")
         ) ||
-      !lstatSync("node_modules/.pnpm").isDirectory() ||
-      !lstatSync("node_modules").isDirectory()
+      !["node_modules/.pnpm", "node_modules"].every((directory) =>
+        lstatSync(directory).isDirectory()
+      )
     ) {
       return undefined;
     }
@@ -64,6 +69,10 @@ const cacheKey = (): string | undefined => {
           .toSorted((left, right) => left.localeCompare(right))
           .map((name) => [name, process.env[name]])
       )
+    );
+    add(tempDirectory);
+    add(
+      `${tempStats.dev}:${tempStats.ino}:${tempStats.mode}:${tempStats.uid}:${tempStats.gid}`
     );
     add(metadata(statSync(process.execPath, { bigint: true })));
     add(metadata(statSync(pnpm, { bigint: true })));
