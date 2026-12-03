@@ -3,39 +3,16 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { isMap, isScalar, parse, parseDocument, visit } from "yaml";
+import type { CatalogModel } from "../cliproxyapi/model-config.ts";
+import {
+  mergeCatalogModels,
+  parseModels,
+  readCatalogOverrides,
+  readModelConfig,
+  resolveRouteContextWindows
+} from "../cliproxyapi/model-config.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
-const overridesDocument = parseDocument(
-  fs.readFileSync(
-    path.join(root, ".codex/model_catalog.override.yaml"),
-    "utf-8"
-  ),
-  { merge: true }
-);
-if (overridesDocument.errors.length > 0) {
-  throw overridesDocument.errors[0];
-}
-
-// Unwrap the list and its anchor before applying normal YAML mapping merges.
-visit(overridesDocument, {
-  Pair(_key, pair) {
-    if (
-      isScalar(pair.key) &&
-      pair.key.value === "supported_reasoning_levels" &&
-      isMap(pair.value)
-    ) {
-      const [entry] = pair.value.items;
-      if (
-        pair.value.items.length === 1 &&
-        isScalar(entry?.key) &&
-        entry.key.source === "<<"
-      ) {
-        pair.value = entry.value;
-      }
-    }
-  }
-});
 /** @param {string} url URL of the upstream source file. */
 const fetchSource = async (url: string) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
@@ -45,48 +22,7 @@ const fetchSource = async (url: string) => {
   return await response.text();
 };
 
-/**
- * @param {unknown} value Untrusted source catalog.
- * @returns {value is Record<string, unknown>} Whether the value is an object.
- */
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const manifest: unknown = parse(
-  fs.readFileSync(path.join(root, "cliproxyapi/models.yaml"), "utf-8")
-);
-const contextWindowLimit = isRecord(manifest)
-  ? manifest.default_context_window
-  : undefined;
-if (
-  typeof contextWindowLimit !== "number" ||
-  !Number.isSafeInteger(contextWindowLimit) ||
-  contextWindowLimit <= 0
-) {
-  throw new TypeError("Expected a positive default_context_window");
-}
-
-type CatalogModel = Record<string, unknown> & { slug: string };
-
-/**
- * @param {unknown} value Untrusted source catalog.
- * @returns {CatalogModel[]} Source model records.
- */
-const parseModels = (value: unknown): CatalogModel[] => {
-  if (!isRecord(value) || !Array.isArray(value.models)) {
-    throw new TypeError("Model catalog requires a models array");
-  }
-  const models = value.models.map((model) => {
-    if (!isRecord(model) || typeof model.slug !== "string") {
-      throw new TypeError("Model catalog entry requires a slug");
-    }
-    return { ...model, slug: model.slug };
-  });
-  if (new Set(models.map(({ slug }) => slug)).size !== models.length) {
-    throw new Error("Duplicate model slug");
-  }
-  return models;
-};
+const modelConfig = readModelConfig();
 
 const versionedLanePattern =
   /^gpt-(?<version>[0-9]+(?:\.[0-9]+)*)-(?<lane>[A-Za-z]+)$/u;
@@ -135,39 +71,9 @@ const modelVersions = (models: CatalogModel[]) => {
   return versions;
 };
 
-/**
- * @param {unknown} catalogOverrides Local model catalog overrides.
- * @param {unknown} source Official Codex model catalog.
- */
-const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
-  const overrideModels = parseModels(catalogOverrides);
-  const overridesBySlug = new Map(
-    overrideModels.map((model) => [model.slug, model])
-  );
-  const upstreamModels = parseModels(source);
-  const [template] = upstreamModels;
-  if (template === undefined) {
-    throw new Error("Official Codex catalog requires at least one model");
-  }
-  const upstreamSlugs = new Set(upstreamModels.map(({ slug }) => slug));
-  const lastPriority = upstreamModels.at(-1)?.priority;
-  if (typeof lastPriority !== "number" || !Number.isSafeInteger(lastPriority)) {
-    throw new TypeError("Invalid final upstream model priority");
-  }
-  /** @type {CatalogModel[]} */
-  const originalModels: CatalogModel[] = [
-    ...upstreamModels.map((model) => ({
-      ...model,
-      ...overridesBySlug.get(model.slug)
-    })),
-    ...overrideModels
-      .filter(({ slug }) => !upstreamSlugs.has(slug))
-      .map((model, index) => ({
-        ...template,
-        ...model,
-        priority: lastPriority + index + 1
-      }))
-  ];
+/** @param {CatalogModel[]} originalModels Merged upstream and local models. */
+const resolveModelCatalog = (originalModels: CatalogModel[]) => {
+  const routeWindows = resolveRouteContextWindows(modelConfig, originalModels);
   const versions = modelVersions(originalModels);
   /** @type {Map<string, ModelVersion>} */
   const latestByLane = new Map<string, ModelVersion>();
@@ -186,22 +92,23 @@ const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
     const { slug } = base;
     const version = versions.get(slug);
     const latest = version && latestByLane.get(version.lane);
-    const contextWindow = base.context_window;
+    const routeWindow = routeWindows.get(slug);
+    const contextWindow =
+      routeWindow ??
+      (typeof base.context_window === "number"
+        ? Math.min(base.context_window, modelConfig.defaultContextWindow)
+        : undefined);
     return {
       ...base,
       ...((base.upgrade !== null && base.upgrade !== undefined) ||
       (latest !== undefined && latest.slug !== slug)
         ? { visibility: "hide" }
         : {}),
-      ...(typeof contextWindow === "number" &&
-      contextWindow > contextWindowLimit
-        ? { context_window: contextWindowLimit }
-        : {})
+      ...(contextWindow === undefined ? {} : { context_window: contextWindow })
     };
   });
 };
 
-const catalogOverrides: unknown = overridesDocument.toJS();
 const check = process.argv.at(-1) === "--check";
 const args = process.argv.slice(2, check ? -1 : undefined);
 const sourcePath = args.at(0);
@@ -217,13 +124,15 @@ if (
 const input = JSON.stringify(
   {
     models: resolveModelCatalog(
-      catalogOverrides,
-      JSON.parse(
-        sourcePath === undefined
-          ? await fetchSource(
-              "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json"
-            )
-          : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
+      mergeCatalogModels(
+        parseModels(
+          JSON.parse(
+            sourcePath === undefined
+              ? await fetchSource(modelConfig.url)
+              : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
+          )
+        ),
+        readCatalogOverrides()
       )
     )
   },

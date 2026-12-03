@@ -3,7 +3,18 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { isMap, isScalar, parse, parseDocument, stringify, visit } from "yaml";
+import { parse, stringify } from "yaml";
+
+import type { CatalogModel } from "./model-config.ts";
+import {
+  isRecord,
+  mergeCatalogModels,
+  parseModels,
+  readCatalogOverrides,
+  readModelConfig,
+  readWindow,
+  resolveRouteContextWindows
+} from "./model-config.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 /** @param {string} url URL of the upstream source file. */
@@ -13,35 +24,6 @@ const fetchSource = async (url: string) => {
     throw new Error(`Could not load ${url}: HTTP ${response.status}`);
   }
   return await response.text();
-};
-
-/**
- * @param {unknown} value Untrusted source catalog.
- * @returns {value is Record<string, unknown>} Whether the value is an object.
- */
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-type CatalogModel = Record<string, unknown> & { slug: string };
-
-/**
- * @param {unknown} value Untrusted source catalog.
- * @returns {CatalogModel[]} Source model records.
- */
-const parseModels = (value: unknown): CatalogModel[] => {
-  if (!isRecord(value) || !Array.isArray(value.models)) {
-    throw new TypeError("Model catalog requires a models array");
-  }
-  const models = value.models.map((model) => {
-    if (!isRecord(model) || typeof model.slug !== "string") {
-      throw new TypeError("Model catalog entry requires a slug");
-    }
-    return { ...model, slug: model.slug };
-  });
-  if (new Set(models.map(({ slug }) => slug)).size !== models.length) {
-    throw new Error("Duplicate model slug");
-  }
-  return models;
 };
 
 const versionedLanePattern =
@@ -122,87 +104,7 @@ const resolveUpstreamAliases = (upstreamModels: CatalogModel[]) => {
   return { aliases, latestListedByLane };
 };
 
-/** @param {unknown} value YAML mapping. */
-const readMap = (value: unknown) => {
-  if (!isRecord(value)) {
-    throw new TypeError("Expected a YAML mapping");
-  }
-  return value;
-};
-
-/** @param {unknown} value YAML sequence. */
-const readList = (value: unknown) => {
-  if (!Array.isArray(value)) {
-    throw new TypeError("Expected a YAML sequence");
-  }
-  /** @type {unknown[]} */
-  const items: unknown[] = value;
-  return items;
-};
-
-/** @param {unknown} value YAML string. */
-const readString = (value: unknown) => {
-  if (typeof value !== "string") {
-    throw new TypeError("Expected a YAML string");
-  }
-  return value;
-};
-
-/** @param {unknown} value Context size. */
-const readWindow = (value: unknown) => {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
-    throw new TypeError("Expected a positive context window");
-  }
-  return value;
-};
-
-/** @param {unknown} raw Configured model. */
-const readRouteModel = (raw: unknown) => {
-  const model = readMap(raw);
-  return {
-    alias: readString(model.alias),
-    name: readString(model.name),
-    display_name: readString(model.display_name),
-    efforts: readList(model.efforts).map(readString),
-    context_window:
-      model.context_window === undefined
-        ? undefined
-        : readWindow(model.context_window)
-  };
-};
-
-const modelsDocument = parseDocument(
-  fs.readFileSync(path.join(process.cwd(), "cliproxyapi/models.yaml"), "utf-8"),
-  { merge: true }
-);
-if (modelsDocument.errors.length > 0) {
-  throw modelsDocument.errors[0];
-}
-
-// Unwrap the list and its anchor before applying normal YAML mapping merges.
-visit(modelsDocument, {
-  Pair(_key, pair) {
-    if (
-      isScalar(pair.key) &&
-      pair.key.value === "efforts" &&
-      isMap(pair.value)
-    ) {
-      const [entry] = pair.value.items;
-      if (
-        pair.value.items.length === 1 &&
-        isScalar(entry?.key) &&
-        entry.key.source === "<<"
-      ) {
-        pair.value = entry.value;
-      }
-    }
-  }
-});
-const modelConfig = readMap(modelsDocument.toJS());
-const defaultContextWindow = readWindow(modelConfig.default_context_window);
-const sources = readList(modelConfig.sources).map(readMap);
-const { claude, codex } = readMap(modelConfig.routes);
-const routes = { claude: readMap(claude), codex: readMap(codex) };
+const modelConfig = readModelConfig();
 
 /**
  * @param {string} upstream Upstream configuration.
@@ -258,21 +160,10 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     claude: "output_config.effort",
     codex: "reasoning.effort"
   } as const;
-  const apiKeys = Object.fromEntries(
-    (["claude", "codex"] as const).map(
-      (protocol) =>
-        [
-          protocol,
-          Object.entries(routes[protocol]).map(([name, raw]) => {
-            const route = readMap(raw);
-            return {
-              name,
-              ...route,
-              models: readList(route.models).map(readRouteModel)
-            };
-          })
-        ] as const
-    )
+  const { defaultContextWindow, routes: apiKeys } = modelConfig;
+  const routeWindows = resolveRouteContextWindows(
+    modelConfig,
+    mergeCatalogModels(catalog, readCatalogOverrides())
   );
   const rules = (["claude", "codex"] as const).flatMap((protocol) => {
     const field = effortFields[protocol];
@@ -321,7 +212,7 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
           name: model.name,
           alias: model.alias,
           "display-name": model.display_name,
-          "max-context-length": model.context_window ?? defaultContextWindow,
+          "max-context-length": routeWindows.get(model.alias),
           "is-compat": true,
           thinking: { levels: effortOrder }
         }))
@@ -387,12 +278,9 @@ if (args.length > 1 || sourcePath === "" || sourcePath?.startsWith("--")) {
     "Usage: node cliproxyapi/generate-config.ts [<source> | -] [--check]"
   );
 }
-const url = readString(
-  sources.find(({ type }) => type === "codex-catalog")?.url
-);
 const [catalogText, upstream] = await Promise.all([
   sourcePath === undefined
-    ? fetchSource(url)
+    ? fetchSource(modelConfig.url)
     : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8"),
   fetchSource(
     "https://raw.githubusercontent.com/router-for-me/CLIProxyAPI/refs/heads/main/config.example.yaml"

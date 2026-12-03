@@ -274,9 +274,10 @@ Codex CLI를 재시작한다.
 
 - Codex override는 같은 slug의 필드만 덮어쓰며 새 모델은 공식 카탈로그의 첫 모델을 바탕으로 추가한다.
 - 업그레이드가 있는 항목과 같은 GPT 계열의 이전 버전은 Codex 목록에서 숨긴다.
-- 샘플 Codex 카탈로그는 `cliproxyapi/models.yaml`의 `default_context_window`를 `context_window` 상한으로 사용한다.
+- 프록시 라우트와 대응하는 Codex 모델은 요청한 컨텍스트 값과 모델 카탈로그의 최대값 중 작은 값을 사용한다.
+- 프록시 라우트가 없는 Codex 모델은 기존 `context_window`와 `default_context_window` 중 작은 값을 사용한다.
 - 프록시의 Codex OAuth 별칭은 같은 계열의 가장 높은 공개 버전을 가리킨다.
-- 모델별 `context_window`를 지정하면 `default_context_window`보다 커도 그 값을 사용한다.
+- 모델별 `context_window`를 지정하면 `default_context_window` 대신 그 값을 요청한다.
 - `efforts`는 지원하는 값을 낮은 값부터 적는다.
 - 반복되는 `efforts`와 `supported_reasoning_levels` 목록은 각 필드 안에서 `<<: &이름`으로 정의하고 `<<: *이름`으로 재사용한다.
 - 공급자 라우트 키에는 샘플 값만 두고 실제 키는 설치한 설정에 넣는다.
