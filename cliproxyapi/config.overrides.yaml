@@ -18,7 +18,7 @@
   insert: |2-
       payload:
         override:
-          # @glm-overrides
+          # @effort-overrides
         filter:
           - models:
               - name: github_copilot/gpt-*

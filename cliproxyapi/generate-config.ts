@@ -3,7 +3,18 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { isMap, isScalar, parse, parseDocument, stringify, visit } from "yaml";
+import { parse, stringify } from "yaml";
+
+import type { CatalogModel } from "./model-config.ts";
+import {
+  isRecord,
+  mergeCatalogModels,
+  parseModels,
+  readCatalogOverrides,
+  readModelConfig,
+  readWindow,
+  resolveRouteContextWindows
+} from "./model-config.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 /** @param {string} url URL of the upstream source file. */
@@ -13,35 +24,6 @@ const fetchSource = async (url: string) => {
     throw new Error(`Could not load ${url}: HTTP ${response.status}`);
   }
   return await response.text();
-};
-
-/**
- * @param {unknown} value Untrusted source catalog.
- * @returns {value is Record<string, unknown>} Whether the value is an object.
- */
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-type CatalogModel = Record<string, unknown> & { slug: string };
-
-/**
- * @param {unknown} value Untrusted source catalog.
- * @returns {CatalogModel[]} Source model records.
- */
-const parseModels = (value: unknown): CatalogModel[] => {
-  if (!isRecord(value) || !Array.isArray(value.models)) {
-    throw new TypeError("Model catalog requires a models array");
-  }
-  const models = value.models.map((model) => {
-    if (!isRecord(model) || typeof model.slug !== "string") {
-      throw new TypeError("Model catalog entry requires a slug");
-    }
-    return { ...model, slug: model.slug };
-  });
-  if (new Set(models.map(({ slug }) => slug)).size !== models.length) {
-    throw new Error("Duplicate model slug");
-  }
-  return models;
 };
 
 const versionedLanePattern =
@@ -122,86 +104,7 @@ const resolveUpstreamAliases = (upstreamModels: CatalogModel[]) => {
   return { aliases, latestListedByLane };
 };
 
-/** @param {unknown} value YAML mapping. */
-const readMap = (value: unknown) => {
-  if (!isRecord(value)) {
-    throw new TypeError("Expected a YAML mapping");
-  }
-  return value;
-};
-
-/** @param {unknown} value YAML sequence. */
-const readList = (value: unknown) => {
-  if (!Array.isArray(value)) {
-    throw new TypeError("Expected a YAML sequence");
-  }
-  /** @type {unknown[]} */
-  const items: unknown[] = value;
-  return items;
-};
-
-/** @param {unknown} value YAML string. */
-const readString = (value: unknown) => {
-  if (typeof value !== "string") {
-    throw new TypeError("Expected a YAML string");
-  }
-  return value;
-};
-
-/** @param {unknown} value Context size. */
-const readWindow = (value: unknown) => {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
-    throw new TypeError("Expected a positive context window");
-  }
-  return value;
-};
-
-/** @param {unknown} raw Configured model. */
-const readRouteModel = (raw: unknown) => {
-  const model = readMap(raw);
-  return {
-    alias: readString(model.alias),
-    name: readString(model.name),
-    display_name: readString(model.display_name),
-    efforts: readList(model.efforts).map(readString),
-    context_window:
-      model.context_window === undefined
-        ? undefined
-        : readWindow(model.context_window)
-  };
-};
-
-const modelsDocument = parseDocument(
-  fs.readFileSync(path.join(process.cwd(), "cliproxyapi/models.yaml"), "utf-8"),
-  { merge: true }
-);
-if (modelsDocument.errors.length > 0) {
-  throw modelsDocument.errors[0];
-}
-
-// Unwrap the list and its anchor before applying normal YAML mapping merges.
-visit(modelsDocument, {
-  Pair(_key, pair) {
-    if (
-      isScalar(pair.key) &&
-      pair.key.value === "efforts" &&
-      isMap(pair.value)
-    ) {
-      const [entry] = pair.value.items;
-      if (
-        pair.value.items.length === 1 &&
-        isScalar(entry?.key) &&
-        entry.key.source === "<<"
-      ) {
-        pair.value = entry.value;
-      }
-    }
-  }
-});
-const modelConfig = readMap(modelsDocument.toJS());
-const defaultContextWindow = readWindow(modelConfig.default_context_window);
-const zai = readMap(readMap(readMap(modelConfig.routes).claude).zai);
-const sources = readList(modelConfig.sources).map(readMap);
+const modelConfig = readModelConfig();
 
 /**
  * @param {string} upstream Upstream configuration.
@@ -253,51 +156,69 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     fork: true
   }));
   const effortOrder = ["max", "xhigh", "high", "medium", "low"];
-  const glmRoutes = readList(zai.models)
-    .map(readRouteModel)
-    .map((model) => {
-      const supported = new Set(model.efforts);
-      const highest = effortOrder.find((effort) => supported.has(effort));
-      if (highest === undefined) {
-        throw new Error(`No usable reasoning effort for ${model.name}`);
+  const effortFields = {
+    claude: "output_config.effort",
+    codex: "reasoning.effort"
+  } as const;
+  const { defaultContextWindow, routes: apiKeys } = modelConfig;
+  const routeWindows = resolveRouteContextWindows(
+    modelConfig,
+    mergeCatalogModels(catalog, readCatalogOverrides())
+  );
+  const rules = (["claude", "codex"] as const).flatMap((protocol) => {
+    const field = effortFields[protocol];
+    const effortsByModel = new Map(
+      apiKeys[protocol].flatMap(({ models }) =>
+        models.map(
+          (model) =>
+            [
+              protocol === "claude" ? model.alias : model.name,
+              model.efforts
+            ] as const
+        )
+      )
+    );
+    return effortOrder.flatMap((requested, index) => {
+      const byTarget = new Map<string, string[]>();
+      for (const [name, supported] of effortsByModel) {
+        if (!supported.includes(requested)) {
+          const forwarded =
+            effortOrder
+              .slice(0, index)
+              .findLast((level) => supported.includes(level)) ??
+            effortOrder.find((level) => supported.includes(level));
+          if (forwarded === undefined) {
+            throw new Error(`No usable reasoning effort for ${name}`);
+          }
+          byTarget.set(forwarded, [...(byTarget.get(forwarded) ?? []), name]);
+        }
       }
-      return {
-        model: {
+      return [...byTarget].map(([forwarded, names]) => ({
+        models: names.map((name) => ({
+          name,
+          protocol,
+          match: [{ [field]: requested }]
+        })),
+        params: { [field]: forwarded }
+      }));
+    });
+  });
+  const apiKeyGroups = Object.fromEntries(
+    Object.entries(apiKeys).map(([protocol, groups]) => [
+      protocol,
+      groups.map(({ models, ...route }) => ({
+        ...route,
+        models: models.map((model) => ({
           name: model.name,
           alias: model.alias,
           "display-name": model.display_name,
-          "max-context-length": model.context_window ?? defaultContextWindow,
+          "max-context-length": routeWindows.get(model.alias),
           "is-compat": true,
           thinking: { levels: effortOrder }
-        },
-        supported,
-        highest
-      };
-    });
-  const rules = effortOrder.flatMap((requested, index) => {
-    /** @type {Map<string, string[]>} */
-    const byTarget = new Map<string, string[]>();
-    for (const { model, supported, highest } of glmRoutes) {
-      if (!supported.has(requested)) {
-        const forwarded =
-          effortOrder
-            .slice(0, index)
-            .findLast((level) => supported.has(level)) ?? highest;
-        byTarget.set(forwarded, [
-          ...(byTarget.get(forwarded) ?? []),
-          model.alias
-        ]);
-      }
-    }
-    return [...byTarget].map(([forwarded, names]) => ({
-      models: names.map((name) => ({
-        name,
-        protocol: "claude",
-        match: [{ "output_config.effort": requested }]
-      })),
-      params: { "output_config.effort": forwarded }
-    }));
-  });
+        }))
+      }))
+    ])
+  );
   const entries = new Map(catalog.map((model) => [model.slug, model]));
   const codexContext = [
     ...[...latestListedByLane.values()].map(({ slug }) => slug),
@@ -317,15 +238,14 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
       marker: "routes",
       indent: 0,
       quote: false,
-      value: {
-        "api-keys": {
-          claude: [
-            { name: "zai", ...zai, models: glmRoutes.map(({ model }) => model) }
-          ]
-        }
-      }
+      value: { "api-keys": apiKeyGroups }
     },
-    { marker: "glm-overrides", indent: 6, quote: false, value: rules },
+    {
+      marker: "effort-overrides",
+      indent: 6,
+      quote: false,
+      value: rules
+    },
     { marker: "codex-aliases", indent: 6, quote: true, value: codexAliases },
     { marker: "codex-context", indent: 6, quote: true, value: codexContext }
   ];
@@ -350,13 +270,17 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
   return proxy;
 };
 
-const [sourcePath] = process.argv.slice(2);
-const url = readString(
-  sources.find(({ type }) => type === "codex-catalog")?.url
-);
+const check = process.argv.at(-1) === "--check";
+const args = process.argv.slice(2, check ? -1 : undefined);
+const [sourcePath] = args;
+if (args.length > 1 || sourcePath === "" || sourcePath?.startsWith("--")) {
+  throw new Error(
+    "Usage: node cliproxyapi/generate-config.ts [<source> | -] [--check]"
+  );
+}
 const [catalogText, upstream] = await Promise.all([
   sourcePath === undefined
-    ? fetchSource(url)
+    ? fetchSource(modelConfig.url)
     : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8"),
   fetchSource(
     "https://raw.githubusercontent.com/router-for-me/CLIProxyAPI/refs/heads/main/config.example.yaml"
@@ -374,6 +298,9 @@ execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
 const content = fs.readFileSync(staged, "utf-8");
 const target = path.resolve(file);
 if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
+  if (check) {
+    throw new Error(`Regenerate stale model configuration: ${file}`);
+  }
   const temporaryPath = `${target}.tmp`;
   fs.writeFileSync(temporaryPath, content);
   fs.renameSync(temporaryPath, target);

@@ -5,6 +5,7 @@ sources:
 routes:
   claude:
     zai:
+      priority: 2
       base-url: https://api.z.ai/api/anthropic
       models:
         - alias: glm-5.4
@@ -22,3 +23,37 @@ routes:
             <<: *low-high-max
       keys:
         - api-key: __ZAI_API_KEY__
+  codex:
+    mistral-vibe:
+      priority: 1
+      base-url: https://api.mistral.ai/v1
+      models: &mistral-models
+        - alias: glm-5.4
+          name: zai-glm-5-4
+          display_name: GLM-5.4
+          efforts:
+            <<: *low-high-max
+        - alias: glm-5.3-flash
+          name: zai-glm-5-3-flash
+          display_name: GLM-5.3-Flash
+          efforts:
+            <<: *low-high-max
+        - alias: deepseek-v4.1-flash
+          name: deepseek-v4-1-flash-1017
+          display_name: DeepSeek V4.1 Flash 1017
+          efforts:
+            <<: *low-high-max
+        - alias: mistral-large-4-0
+          name: mistral-large-4
+          display_name: Mistral Large 4
+          efforts:
+            - low
+            - medium
+            - high
+      keys:
+        - api-key: __MISTRAL_VIBE_API_KEY__
+    mistral:
+      base-url: https://api.mistral.ai/v1
+      models: *mistral-models
+      keys:
+        - api-key: __MISTRAL_API_KEY__
