@@ -848,16 +848,17 @@ def update_tool(
 
     # Do not remove registrations or caches if concurrent native writes lost
     # other installations or changed an existing Codex enabled state.
-    try:
-        current = inventory(tool, home, args.timeout, env)
-        check_registrations(tool, baseline, current)
-        for job, data in reported.items():
-            verify(job, data, current)
-    except DATA_ERRORS as error:
-        record(
-            results, Job("verification", tool, "installed"), "failed", str(error)
-        )
-        return results
+    if tool == "claude" or reported:
+        try:
+            current = inventory(tool, home, args.timeout, env)
+            check_registrations(tool, baseline, current)
+            for job, data in reported.items():
+                verify(job, data, current)
+        except DATA_ERRORS as error:
+            record(
+                results, Job("verification", tool, "installed"), "failed", str(error)
+            )
+            return results
 
     # Inherited records share user-managed content. Uninstall only a still
     # undeclared, unchanged duplicate, after its user update has been verified.

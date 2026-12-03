@@ -40,6 +40,17 @@ elif args == ["plugin", "list", "--json"]:
         response = {"installed": rows}
     else:
         response = rows
+        if state.get("project_registration_change"):
+            change = state["project_registration_change"]
+            if any(row["scope"] == "user" and row["version"] == "2.0.0" for row in rows):
+                change["reads_after_update"] += 1
+                if change["reads_after_update"] == 2:
+                    state["rows"] = [
+                        dict(row, version="1.5.0", installPath=change["installPath"])
+                        if row["scope"] == "project" else row
+                        for row in rows
+                    ]
+                state_file.write_text(json.dumps(state))
 elif args[:3] == ["plugin", "marketplace", "update"]:
     response = {"outcome": "error" if args[3] == "broken" else "ok"}
 elif args[:2] in (["plugin", "update"], ["plugin", "add"]):
@@ -259,6 +270,39 @@ class UpdatePluginsTest(unittest.TestCase):
         self.assertTrue((caches["incomplete@market"] / "1.0.0").is_dir())
         self.assertTrue((caches["pruned@market"] / "scratch").is_dir())
         self.assertFalse((caches["pruned@market"] / "1.0.0").exists())
+
+    def test_preserves_project_registration_changed_before_uninstall(self):
+        project = self.root / "project"
+        project.mkdir()
+        cache = self.claude / "plugins" / "cache" / "market" / "example"
+        (cache / "1.0.0").mkdir(parents=True)
+        changed_cache = cache / "1.5.0"
+        changed_cache.mkdir()
+        user = {
+            "id": "example@market",
+            "scope": "user",
+            "version": "1.0.0",
+            "installPath": str(cache / "1.0.0"),
+        }
+        inherited = dict(user, scope="project", projectPath=str(project))
+        self.configure(self.claude, [user, inherited], enabled={"example@market": True})
+        state_file = self.claude / "fixture.json"
+        state = json.loads(state_file.read_text())
+        state["project_registration_change"] = {
+            "reads_after_update": 0,
+            "installPath": str(changed_cache),
+        }
+        state_file.write_text(json.dumps(state))
+
+        code, rows = self.run_updater("--skip-marketplaces")
+        self.assertEqual(code, 1)
+        self.assertIn(("update", "example@market", "verified"), rows)
+        self.assertIn(("registry", "example@market", "failed"), rows)
+        self.assertIn(
+            dict(inherited, version="1.5.0", installPath=str(changed_cache)),
+            json.loads(state_file.read_text())["rows"],
+        )
+        self.assertTrue(changed_cache.is_dir())
 
     def test_skips_tools_without_a_configuration(self):
         code, rows = self.run_updater("--dry-run")
