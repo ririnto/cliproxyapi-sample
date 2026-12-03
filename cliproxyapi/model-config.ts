@@ -179,20 +179,28 @@ export const resolveRouteContextWindows = (
   catalog: CatalogModel[]
 ) => {
   const modelsBySlug = new Map(catalog.map((model) => [model.slug, model]));
-  const windows = new Map<string, number>();
+  const requestsByAlias = new Map<string, Set<number>>();
   for (const { models } of Object.values(routes).flat()) {
     for (const { alias, context_window: requested } of models) {
+      const requests = requestsByAlias.get(alias) ?? new Set<number>();
+      requests.add(requested ?? defaultContextWindow);
+      requestsByAlias.set(alias, requests);
+    }
+  }
+  return new Map(
+    Array.from(requestsByAlias, ([alias, requests]) => {
       const model = modelsBySlug.get(alias);
       const maximum = readWindow(
         model?.max_context_window ?? model?.context_window
       );
-      const window = Math.min(requested ?? defaultContextWindow, maximum);
-      const previous = windows.get(alias);
-      if (previous !== undefined && previous !== window) {
-        throw new Error(`Inconsistent route context windows for ${alias}`);
+      const window = Math.min(maximum, ...requests);
+      if (requests.size > 1) {
+        const values = [...requests].toSorted((left, right) => left - right);
+        process.stderr.write(
+          `Conflicting context windows for ${alias}: ${values.join(", ")} (using ${window})\n`
+        );
       }
-      windows.set(alias, window);
-    }
-  }
-  return windows;
+      return [alias, window];
+    })
+  );
 };
