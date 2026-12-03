@@ -260,8 +260,8 @@ Codex CLI를 재시작한다.
 
 | 바꿀 항목 | 수정할 파일 | 다시 생성 |
 | --- | --- | --- |
-| Codex에서 표시하는 모델 | [Codex override](.codex/model_catalog.override.yaml) | `pnpm generate:model-catalog` |
-| 프록시 라우트와 모델 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:config` |
+| Codex에서 표시하는 모델 | [Codex override](.codex/model_catalog.override.yaml) | `pnpm generate` |
+| 프록시 라우트와 모델 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate` |
 | 프록시와 Codex의 공통 컨텍스트 기본값 `default_context_window` | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate` |
 | 프록시 공통 설정과 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:config` |
 
@@ -269,6 +269,7 @@ Codex CLI를 재시작한다.
 각 생성기는 공식 Codex 카탈로그를 직접 읽으며 다른 생성기의 결과를 읽지 않는다.
 프록시 생성기는 [CLIProxyAPI의 main 샘플](https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml)에 로컬 설정을 적용한다.
 `pnpm verify:generated`는 프록시 샘플과 Codex 카탈로그를 다시 계산해 추적 파일과 비교하며, 차이가 나면 파일을 쓰지 않고 종료 상태 1을 반환한다.
+`node --test tests/model-generation.test.ts`는 업스트림에 연결해 모델별 컨텍스트 값을 바꾼 후 이 표의 명령으로 두 설정을 검증한다.
 
 ### 모델 설정
 
@@ -278,6 +279,7 @@ Codex CLI를 재시작한다.
 - 프록시 라우트가 없는 Codex 모델은 기존 `context_window`와 `default_context_window` 중 작은 값을 사용한다.
 - 프록시의 Codex OAuth 별칭은 같은 계열의 가장 높은 공개 버전을 가리킨다.
 - 모델별 `context_window`를 지정하면 `default_context_window` 대신 그 값을 요청한다.
+- 모델별 `context_window`를 바꾸면 `pnpm generate`로 프록시 샘플과 Codex 카탈로그를 함께 갱신한다.
 - `efforts`는 지원하는 값을 낮은 값부터 적는다.
 - 반복되는 `efforts`와 `supported_reasoning_levels` 목록은 각 필드 안에서 `<<: &이름`으로 정의하고 `<<: *이름`으로 재사용한다.
 - 공급자 라우트 키에는 샘플 값만 두고 실제 키는 설치한 설정에 넣는다.

@@ -2,19 +2,11 @@ import fs from "node:fs";
 
 import { isMap, isScalar, parseDocument, visit } from "yaml";
 
-/**
- * @param {unknown} value Untrusted source catalog.
- * @returns {value is Record<string, unknown>} Whether the value is an object.
- */
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 export type CatalogModel = Record<string, unknown> & { slug: string };
 
-/**
- * @param {unknown} value Untrusted source catalog.
- * @returns {CatalogModel[]} Source model records.
- */
 export const parseModels = (value: unknown): CatalogModel[] => {
   if (!isRecord(value) || !Array.isArray(value.models)) {
     throw new TypeError("Model catalog requires a models array");
@@ -31,7 +23,6 @@ export const parseModels = (value: unknown): CatalogModel[] => {
   return models;
 };
 
-/** @param {unknown} value YAML mapping. */
 const readMap = (value: unknown) => {
   if (!isRecord(value)) {
     throw new TypeError("Expected a YAML mapping");
@@ -39,17 +30,13 @@ const readMap = (value: unknown) => {
   return value;
 };
 
-/** @param {unknown} value YAML sequence. */
-const readList = (value: unknown) => {
+const readList = (value: unknown): unknown[] => {
   if (!Array.isArray(value)) {
     throw new TypeError("Expected a YAML sequence");
   }
-  /** @type {unknown[]} */
-  const items: unknown[] = value;
-  return items;
+  return value;
 };
 
-/** @param {unknown} value YAML string. */
 const readString = (value: unknown) => {
   if (typeof value !== "string") {
     throw new TypeError("Expected a YAML string");
@@ -57,7 +44,6 @@ const readString = (value: unknown) => {
   return value;
 };
 
-/** @param {unknown} value Context size. */
 export const readWindow = (value: unknown) => {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
     throw new TypeError("Expected a positive context window");
@@ -65,7 +51,6 @@ export const readWindow = (value: unknown) => {
   return value;
 };
 
-/** @param {unknown} raw Configured model. */
 const readRouteModel = (raw: unknown) => {
   const model = readMap(raw);
   return {
@@ -80,21 +65,22 @@ const readRouteModel = (raw: unknown) => {
   };
 };
 
-export const readModelConfig = () => {
-  const modelsDocument = parseDocument(
-    fs.readFileSync(new URL("models.yaml", import.meta.url), "utf-8"),
-    { merge: true }
-  );
-  if (modelsDocument.errors.length > 0) {
-    throw modelsDocument.errors[0];
+const readYamlWithSequenceMerge = (
+  file: URL,
+  sequenceField: string
+): unknown => {
+  const document = parseDocument(fs.readFileSync(file, "utf-8"), {
+    merge: true
+  });
+  if (document.errors.length > 0) {
+    throw document.errors[0];
   }
 
-  // Unwrap the list and its anchor before applying normal YAML mapping merges.
-  visit(modelsDocument, {
+  visit(document, {
     Pair(_key, pair) {
       if (
         isScalar(pair.key) &&
-        pair.key.value === "efforts" &&
+        pair.key.value === sequenceField &&
         isMap(pair.value)
       ) {
         const [entry] = pair.value.items;
@@ -108,7 +94,16 @@ export const readModelConfig = () => {
       }
     }
   });
-  const modelConfig = readMap(modelsDocument.toJS());
+  return document.toJS();
+};
+
+export const readModelConfig = () => {
+  const modelConfig = readMap(
+    readYamlWithSequenceMerge(
+      new URL("models.yaml", import.meta.url),
+      "efforts"
+    )
+  );
   const defaultContextWindow = readWindow(modelConfig.default_context_window);
   const url = readString(
     readList(modelConfig.sources)
@@ -140,39 +135,13 @@ export const readModelConfig = () => {
   return { defaultContextWindow, routes, url };
 };
 
-export const readCatalogOverrides = () => {
-  const overridesDocument = parseDocument(
-    fs.readFileSync(
+export const readCatalogOverrides = () =>
+  parseModels(
+    readYamlWithSequenceMerge(
       new URL("../.codex/model_catalog.override.yaml", import.meta.url),
-      "utf-8"
-    ),
-    { merge: true }
+      "supported_reasoning_levels"
+    )
   );
-  if (overridesDocument.errors.length > 0) {
-    throw overridesDocument.errors[0];
-  }
-
-  // Unwrap the list and its anchor before applying normal YAML mapping merges.
-  visit(overridesDocument, {
-    Pair(_key, pair) {
-      if (
-        isScalar(pair.key) &&
-        pair.key.value === "supported_reasoning_levels" &&
-        isMap(pair.value)
-      ) {
-        const [entry] = pair.value.items;
-        if (
-          pair.value.items.length === 1 &&
-          isScalar(entry?.key) &&
-          entry.key.source === "<<"
-        ) {
-          pair.value = entry.value;
-        }
-      }
-    }
-  });
-  return parseModels(overridesDocument.toJS());
-};
 
 export const mergeCatalogModels = (
   upstreamModels: CatalogModel[],

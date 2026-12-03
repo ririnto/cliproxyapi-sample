@@ -71,13 +71,12 @@ const modelVersions = (models: CatalogModel[]) => {
   return versions;
 };
 
-/** @param {CatalogModel[]} originalModels Merged upstream and local models. */
-const resolveModelCatalog = (originalModels: CatalogModel[]) => {
-  const routeWindows = resolveRouteContextWindows(modelConfig, originalModels);
-  const versions = modelVersions(originalModels);
+const resolveModelCatalog = (mergedModels: CatalogModel[]) => {
+  const routeWindows = resolveRouteContextWindows(modelConfig, mergedModels);
+  const versions = modelVersions(mergedModels);
   /** @type {Map<string, ModelVersion>} */
   const latestByLane = new Map<string, ModelVersion>();
-  for (const { slug } of originalModels) {
+  for (const { slug } of mergedModels) {
     const version = versions.get(slug);
     const current = version && latestByLane.get(version.lane);
     if (
@@ -88,7 +87,7 @@ const resolveModelCatalog = (originalModels: CatalogModel[]) => {
     }
   }
   /** @type {CatalogModel[]} */
-  return originalModels.map((base) => {
+  return mergedModels.map((base) => {
     const { slug } = base;
     const version = versions.get(slug);
     const latest = version && latestByLane.get(version.lane);
