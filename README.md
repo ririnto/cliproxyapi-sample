@@ -261,10 +261,11 @@ Codex CLI를 재시작한다.
 | 바꿀 항목 | 수정할 파일 | 다시 생성 |
 | --- | --- | --- |
 | Codex에서 표시하는 모델 | [Codex override](.codex/model_catalog.override.yaml) | `pnpm generate:model-catalog` |
-| 프록시 라우트, 모델 및 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:config` |
+| 프록시 라우트와 모델 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:config` |
+| 프록시와 Codex의 공통 컨텍스트 기본값 `default_context_window` | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate` |
 | 프록시 공통 설정과 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:config` |
 
-`pnpm generate`는 두 설정과 pstack 에이전트 파일을 모두 갱신한다.
+`pnpm generate`는 프록시 샘플, Codex 카탈로그, pstack 에이전트 파일을 갱신한다.
 각 생성기는 공식 Codex 카탈로그를 직접 읽으며 다른 생성기의 결과를 읽지 않는다.
 프록시 생성기는 [CLIProxyAPI의 main 샘플](https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml)에 로컬 설정을 적용한다.
 `pnpm verify:generated`는 프록시 샘플과 Codex 카탈로그를 다시 계산해 추적 파일과 비교하며, 차이가 나면 파일을 쓰지 않고 종료 상태 1을 반환한다.
