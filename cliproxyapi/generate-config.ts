@@ -200,8 +200,9 @@ visit(modelsDocument, {
 });
 const modelConfig = readMap(modelsDocument.toJS());
 const defaultContextWindow = readWindow(modelConfig.default_context_window);
-const zai = readMap(readMap(readMap(modelConfig.routes).claude).zai);
 const sources = readList(modelConfig.sources).map(readMap);
+const { claude, codex } = readMap(modelConfig.routes);
+const routes = { claude: readMap(claude), codex: readMap(codex) };
 
 /**
  * @param {string} upstream Upstream configuration.
@@ -253,51 +254,80 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     fork: true
   }));
   const effortOrder = ["max", "xhigh", "high", "medium", "low"];
-  const glmRoutes = readList(zai.models)
-    .map(readRouteModel)
-    .map((model) => {
-      const supported = new Set(model.efforts);
-      const highest = effortOrder.find((effort) => supported.has(effort));
-      if (highest === undefined) {
-        throw new Error(`No usable reasoning effort for ${model.name}`);
+  const effortFields = {
+    claude: "output_config.effort",
+    codex: "reasoning.effort"
+  } as const;
+  const apiKeys = Object.fromEntries(
+    (["claude", "codex"] as const).map(
+      (protocol) =>
+        [
+          protocol,
+          Object.entries(routes[protocol]).map(([name, raw]) => {
+            const route = readMap(raw);
+            return {
+              name,
+              ...route,
+              models: readList(route.models).map(readRouteModel)
+            };
+          })
+        ] as const
+    )
+  );
+  const rules = (["claude", "codex"] as const).flatMap((protocol) => {
+    const field = effortFields[protocol];
+    const effortsByModel = new Map(
+      apiKeys[protocol].flatMap(({ models }) =>
+        models.map(
+          (model) =>
+            [
+              protocol === "claude" ? model.alias : model.name,
+              model.efforts
+            ] as const
+        )
+      )
+    );
+    return effortOrder.flatMap((requested, index) => {
+      const byTarget = new Map<string, string[]>();
+      for (const [name, supported] of effortsByModel) {
+        if (!supported.includes(requested)) {
+          const forwarded =
+            effortOrder
+              .slice(0, index)
+              .findLast((level) => supported.includes(level)) ??
+            effortOrder.find((level) => supported.includes(level));
+          if (forwarded === undefined) {
+            throw new Error(`No usable reasoning effort for ${name}`);
+          }
+          byTarget.set(forwarded, [...(byTarget.get(forwarded) ?? []), name]);
+        }
       }
-      return {
-        model: {
+      return [...byTarget].map(([forwarded, names]) => ({
+        models: names.map((name) => ({
+          name,
+          protocol,
+          match: [{ [field]: requested }]
+        })),
+        params: { [field]: forwarded }
+      }));
+    });
+  });
+  const apiKeyGroups = Object.fromEntries(
+    Object.entries(apiKeys).map(([protocol, groups]) => [
+      protocol,
+      groups.map(({ models, ...route }) => ({
+        ...route,
+        models: models.map((model) => ({
           name: model.name,
           alias: model.alias,
           "display-name": model.display_name,
           "max-context-length": model.context_window ?? defaultContextWindow,
           "is-compat": true,
           thinking: { levels: effortOrder }
-        },
-        supported,
-        highest
-      };
-    });
-  const rules = effortOrder.flatMap((requested, index) => {
-    /** @type {Map<string, string[]>} */
-    const byTarget = new Map<string, string[]>();
-    for (const { model, supported, highest } of glmRoutes) {
-      if (!supported.has(requested)) {
-        const forwarded =
-          effortOrder
-            .slice(0, index)
-            .findLast((level) => supported.has(level)) ?? highest;
-        byTarget.set(forwarded, [
-          ...(byTarget.get(forwarded) ?? []),
-          model.alias
-        ]);
-      }
-    }
-    return [...byTarget].map(([forwarded, names]) => ({
-      models: names.map((name) => ({
-        name,
-        protocol: "claude",
-        match: [{ "output_config.effort": requested }]
-      })),
-      params: { "output_config.effort": forwarded }
-    }));
-  });
+        }))
+      }))
+    ])
+  );
   const entries = new Map(catalog.map((model) => [model.slug, model]));
   const codexContext = [
     ...[...latestListedByLane.values()].map(({ slug }) => slug),
@@ -317,15 +347,14 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
       marker: "routes",
       indent: 0,
       quote: false,
-      value: {
-        "api-keys": {
-          claude: [
-            { name: "zai", ...zai, models: glmRoutes.map(({ model }) => model) }
-          ]
-        }
-      }
+      value: { "api-keys": apiKeyGroups }
     },
-    { marker: "glm-overrides", indent: 6, quote: false, value: rules },
+    {
+      marker: "effort-overrides",
+      indent: 6,
+      quote: false,
+      value: rules
+    },
     { marker: "codex-aliases", indent: 6, quote: true, value: codexAliases },
     { marker: "codex-context", indent: 6, quote: true, value: codexContext }
   ];
@@ -350,7 +379,14 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
   return proxy;
 };
 
-const [sourcePath] = process.argv.slice(2);
+const check = process.argv.at(-1) === "--check";
+const args = process.argv.slice(2, check ? -1 : undefined);
+const [sourcePath] = args;
+if (args.length > 1 || sourcePath === "" || sourcePath?.startsWith("--")) {
+  throw new Error(
+    "Usage: node cliproxyapi/generate-config.ts [<source> | -] [--check]"
+  );
+}
 const url = readString(
   sources.find(({ type }) => type === "codex-catalog")?.url
 );
@@ -374,6 +410,9 @@ execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
 const content = fs.readFileSync(staged, "utf-8");
 const target = path.resolve(file);
 if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
+  if (check) {
+    throw new Error(`Regenerate stale model configuration: ${file}`);
+  }
   const temporaryPath = `${target}.tmp`;
   fs.writeFileSync(temporaryPath, content);
   fs.renameSync(temporaryPath, target);

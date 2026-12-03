@@ -21,3 +21,28 @@ models:
     supported_reasoning_levels:
       <<: *low-high-max
     <<: *custom-model-defaults
+  - slug: deepseek-v4.1-flash
+    display_name: DeepSeek V4.1 Flash 1017
+    description: DeepSeek reasoning model for coding and agent workflows
+    max_context_window: 1048576
+    default_reasoning_level: high
+    supported_reasoning_levels:
+      <<: *low-high-max
+    <<: &mistral-model-defaults
+      <<: *custom-model-defaults
+      prefer_websockets: false
+      supports_search_tool: false
+      use_responses_lite: false
+  - slug: mistral-large-4-0
+    display_name: Mistral Large 4
+    description: Mistral reasoning model for coding and agent workflows
+    max_context_window: 1048576
+    default_reasoning_level: high
+    supported_reasoning_levels:
+      - effort: low
+        description: Lightweight Reasoning
+      - effort: medium
+        description: Balanced Reasoning
+      - effort: high
+        description: Enhanced Reasoning
+    <<: *mistral-model-defaults

@@ -3,12 +3,9 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { isMap, isScalar, parseDocument, visit } from "yaml";
-
-import settings from "./generation.json" with { type: "json" };
+import { isMap, isScalar, parse, parseDocument, visit } from "yaml";
 
 const root = path.resolve(import.meta.dirname, "..");
-const { checkMode, contextWindowLimit } = settings.catalog;
 const overridesDocument = parseDocument(
   fs.readFileSync(
     path.join(root, ".codex/model_catalog.override.yaml"),
@@ -54,6 +51,20 @@ const fetchSource = async (url: string) => {
  */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const manifest: unknown = parse(
+  fs.readFileSync(path.join(root, "cliproxyapi/models.yaml"), "utf-8")
+);
+const contextWindowLimit = isRecord(manifest)
+  ? manifest.default_context_window
+  : undefined;
+if (
+  typeof contextWindowLimit !== "number" ||
+  !Number.isSafeInteger(contextWindowLimit) ||
+  contextWindowLimit <= 0
+) {
+  throw new TypeError("Expected a positive default_context_window");
+}
 
 type CatalogModel = Record<string, unknown> & { slug: string };
 
@@ -182,8 +193,7 @@ const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
       (latest !== undefined && latest.slug !== slug)
         ? { visibility: "hide" }
         : {}),
-      ...(contextWindowLimit !== null &&
-      typeof contextWindow === "number" &&
+      ...(typeof contextWindow === "number" &&
       contextWindow > contextWindowLimit
         ? { context_window: contextWindowLimit }
         : {})
@@ -192,14 +202,13 @@ const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
 };
 
 const catalogOverrides: unknown = overridesDocument.toJS();
-const check = checkMode && process.argv.at(-1) === "--check";
+const check = process.argv.at(-1) === "--check";
 const args = process.argv.slice(2, check ? -1 : undefined);
 const sourcePath = args.at(0);
 if (
-  checkMode &&
-  (args.length > 1 ||
-    sourcePath === "" ||
-    sourcePath?.startsWith("--") === true)
+  args.length > 1 ||
+  sourcePath === "" ||
+  sourcePath?.startsWith("--") === true
 ) {
   throw new Error(
     "Usage: node scripts/update-model-catalog.ts [<source> | -] [--check]"
