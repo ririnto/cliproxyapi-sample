@@ -126,11 +126,12 @@ const readDefaults = (defaults: unknown) => {
   return (model: CatalogModel) => ({
     ...model,
     ...modelDefaults,
-    ...(contextWindow !== undefined &&
-      typeof model.context_window === "number" &&
-      model.context_window > contextWindow && {
-        context_window: contextWindow
-      }),
+    ...(contextWindow !== undefined && {
+      context_window:
+        typeof model.context_window === "number"
+          ? Math.min(model.context_window, contextWindow)
+          : contextWindow
+    }),
     slug: model.slug
   });
 };
