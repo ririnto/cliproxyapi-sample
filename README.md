@@ -269,7 +269,6 @@ Codex CLI를 재시작한다.
 각 생성기는 공식 Codex 카탈로그를 직접 읽으며 다른 생성기의 결과를 읽지 않는다.
 프록시 생성기는 [CLIProxyAPI의 main 샘플](https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml)에 로컬 설정을 적용한다.
 `pnpm verify:generated`는 프록시 샘플과 Codex 카탈로그를 다시 계산해 추적 파일과 비교하며, 차이가 나면 파일을 쓰지 않고 종료 상태 1을 반환한다.
-`node --test tests/model-generation.test.ts`는 업스트림에 연결해 모델별 컨텍스트 값을 바꾼 후 이 표의 명령으로 두 설정을 검증한다.
 
 ### 모델 설정
 
