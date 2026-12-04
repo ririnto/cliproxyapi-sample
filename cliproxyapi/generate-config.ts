@@ -266,7 +266,7 @@ const applyTemplate = (upstream: string) => {
     ) {
       throw new TypeError("CLIProxyAPI override requires an anchor and insert");
     }
-    const { anchor, comment, insert } = override;
+    const { anchor, comment, insert, replace } = override;
     const original = `\n${anchor}\n`;
     if (proxy.split(original).length !== 2) {
       throw new Error(`Expected one CLIProxyAPI upstream anchor: ${anchor}`);
@@ -279,7 +279,9 @@ const applyTemplate = (upstream: string) => {
             .map((line) => `${line.slice(0, indent)}# ${line.slice(indent)}`)
             .join("\n")
         : anchor;
-    proxy = proxy.replace(original, () => `\n${retained}\n${insert}\n`);
+    proxy = proxy.replace(original, () =>
+      replace === true ? `\n${insert}\n` : `\n${retained}\n${insert}\n`
+    );
   }
   return proxy;
 };
