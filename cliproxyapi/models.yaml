@@ -24,10 +24,9 @@ routes:
       keys:
         - api-key: __ZAI_API_KEY__
   codex:
-    mistral-vibe:
-      priority: 1
+    mistral:
       base-url: https://api.mistral.ai/v1
-      models: &mistral-models
+      models:
         - alias: glm-5.4
           name: zai-glm-5-4
           display_name: GLM-5.4
@@ -50,10 +49,5 @@ routes:
             - low
             - medium
             - high
-      keys:
-        - api-key: __MISTRAL_VIBE_API_KEY__
-    mistral:
-      base-url: https://api.mistral.ai/v1
-      models: *mistral-models
       keys:
         - api-key: __MISTRAL_API_KEY__

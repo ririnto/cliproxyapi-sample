@@ -99,19 +99,19 @@ GLM-5.4와 GLM-5.3-Flash의 `low`, `high`, `max` 요청은 그대로 전달한�
 | 이전 GPT 모델 ID | 같은 계열에서 카탈로그에 공개된 최신 Astra, Sol, Terra 또는 Luna 모델로 연결한다. |
 | `chatgpt/` 접두사 | OAuth 계정 파일에 `"prefix": "chatgpt"`를 지정하면 접두사로도 요청할 수 있다. |
 
-### Mistral Vibe 연결
+### Mistral 연결
 
-설치한 프록시 설정에서 `__MISTRAL_VIBE_API_KEY__`를 [Vibe CLI에서 발급한 키](https://docs.mistral.ai/vibe/code/cli/api-keys-profiles)로 교체한다.
-Studio 키도 사용한다면 `__MISTRAL_API_KEY__`를 해당 키로 교체한다.
+설치한 프록시 설정에서 `__MISTRAL_API_KEY__`를 Studio 키로 교체한다.
 키가 없는 공급자의 항목은 설치한 설정의 `api-keys`에서 제거한다.
-두 Mistral 항목은 [Mistral Responses API](https://docs.mistral.ai/inference/conversations/responses)에 직접 연결한다.
+Mistral 항목은 [Mistral Responses API](https://docs.mistral.ai/inference/conversations/responses)에 직접 연결한다.
 
 | 모델 ID | 새 세션의 연결 우선순위 |
 | --- | --- |
-| `glm-5.4`, `glm-5.3-flash` | Z.AI, Mistral Vibe, Mistral Studio |
-| `deepseek-v4.1-flash`, `mistral-large-4-0` | Mistral Vibe, Mistral Studio |
+| `glm-5.4`, `glm-5.3-flash` | Z.AI, Mistral |
+| `deepseek-v4.1-flash`, `mistral-large-4-0` | Mistral |
 
 기존 세션에는 프록시의 세션 고정 규칙이 적용된다.
+프록시가 Mistral 요청에 `metadata.call_source: vibe_code`를 넣으므로 해당 사용량은 Vibe 예산으로 집계된다.
 
 ## Codex 모델 선택기 연결
 
