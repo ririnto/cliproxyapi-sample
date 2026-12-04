@@ -1230,7 +1230,7 @@ upstream:
 api-keys:
   claude:
     - name: zai
-      priority: 2
+      priority: 1
       base-url: https://api.z.ai/api/anthropic
       keys:
         - api-key: __ZAI_API_KEY__
