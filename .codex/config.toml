@@ -105,6 +105,39 @@ fast_default_opt_out = true
 hide_full_access_warning = true
 hide_rate_limit_model_nudge = true
 
+[plugins."agent-browser-for-chatgpt@created-by-me-remote"]
+enabled = false
+
+[plugins."agent-desktop-for-chatgpt@created-by-me-remote"]
+enabled = false
+
+[plugins."clear-writing-for-chatgpt@created-by-me-remote"]
+enabled = false
+
+[plugins."codegraph-for-chatgpt@created-by-me-remote"]
+enabled = false
+
+[plugins."ddgs-for-chatgpt@created-by-me-remote"]
+enabled = false
+
+[plugins."grafana-core-for-chatgpt@created-by-me-remote"]
+enabled = false
+
+[plugins."kotest-for-chatgpt@created-by-me-remote"]
+enabled = false
+
+[plugins."modern-web-guidance-for-chatgpt@created-by-me-remote"]
+enabled = false
+
+[plugins."pstack-for-chatgpt@created-by-me-remote"]
+enabled = false
+
+[plugins."rea-for-chatgpt@created-by-me-remote"]
+enabled = false
+
+[plugins."workgraph-for-chatgpt@created-by-me-remote"]
+enabled = false
+
 [plugins."agent-browser-plugin@sinon"]
 enabled = true
 
