@@ -16,7 +16,7 @@ const outputs = await Promise.all(
     assert.ok(response.ok, `Could not fetch ${url}: HTTP ${response.status}`);
     const { data, content } = matter(await response.text());
     return {
-      path: `.codex/agents/${name}.toml`,
+      file: new URL(`${name}.toml`, import.meta.url),
       contents: stringify({
         name: String(data.name),
         description: adaptCodexText(String(data.description)),
@@ -26,7 +26,7 @@ const outputs = await Promise.all(
   })
 );
 await Promise.all(
-  outputs.map(async ({ path, contents }) => {
-    await writeFile(path, contents);
+  outputs.map(async ({ file, contents }) => {
+    await writeFile(file, contents);
   })
 );

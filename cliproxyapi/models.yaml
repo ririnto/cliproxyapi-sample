@@ -1,4 +1,6 @@
-default_context_window: 292000
+defaults:
+  context_window: 292000
+
 sources:
   - type: codex-catalog
     url: https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json
