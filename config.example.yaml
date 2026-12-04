@@ -498,6 +498,15 @@ requests:
               - reasoning.effort: medium
         params:
           reasoning.effort: high
+      - models:
+          - name: zai-glm-*
+            protocol: codex
+          - name: deepseek-v4-1-flash-1017
+            protocol: codex
+          - name: mistral-large-4
+            protocol: codex
+        params:
+          metadata.call_source: vibe_code
     filter:
       - models:
           - name: github_copilot/gpt-*
@@ -518,6 +527,18 @@ requests:
         params:
           - 'input.#(type=="reasoning" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"smry_*")#'
           - 'input.#(type=="compaction" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"smry_*")#'
+      - models:
+          - name: zai-glm-*
+            protocol: codex
+          - name: deepseek-v4-1-flash-1017
+            protocol: codex
+          - name: mistral-large-4
+            protocol: codex
+        params:
+          - access_programs
+          - reasoning.summary
+          - 'tools.#(type=="web_search")#'
+          - 'input.#(type=="reasoning" && encrypted_content%"?*")#.encrypted_content'
 
 # Client-facing compatibility settings apply to both OAuth and API-key routes.
 client:
@@ -1230,60 +1251,6 @@ api-keys:
               - medium
               - low
   codex:
-    - name: mistral-vibe
-      priority: 1
-      base-url: https://api.mistral.ai/v1
-      keys:
-        - api-key: __MISTRAL_VIBE_API_KEY__
-      models:
-        - name: zai-glm-5-4
-          alias: glm-5.4
-          display-name: GLM-5.4
-          max-context-length: 292000
-          is-compat: true
-          thinking:
-            levels:
-              - max
-              - xhigh
-              - high
-              - medium
-              - low
-        - name: zai-glm-5-3-flash
-          alias: glm-5.3-flash
-          display-name: GLM-5.3-Flash
-          max-context-length: 292000
-          is-compat: true
-          thinking:
-            levels:
-              - max
-              - xhigh
-              - high
-              - medium
-              - low
-        - name: deepseek-v4-1-flash-1017
-          alias: deepseek-v4.1-flash
-          display-name: DeepSeek V4.1 Flash 1017
-          max-context-length: 292000
-          is-compat: true
-          thinking:
-            levels:
-              - max
-              - xhigh
-              - high
-              - medium
-              - low
-        - name: mistral-large-4
-          alias: mistral-large-4-0
-          display-name: Mistral Large 4
-          max-context-length: 292000
-          is-compat: true
-          thinking:
-            levels:
-              - max
-              - xhigh
-              - high
-              - medium
-              - low
     - name: mistral
       base-url: https://api.mistral.ai/v1
       keys:
