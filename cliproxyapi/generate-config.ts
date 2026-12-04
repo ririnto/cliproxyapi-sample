@@ -70,7 +70,7 @@ const modelVersions = (models: CatalogModel[]) => {
 };
 
 /** @param {CatalogModel[]} upstreamModels Official upstream model records. */
-const resolveUpstreamAliases = (upstreamModels: CatalogModel[]) => {
+const resolveUpstreamLanes = (upstreamModels: CatalogModel[]) => {
   const versions = modelVersions(upstreamModels);
   /** @type {Map<string, ModelVersion>} */
   const latestListedByLane = new Map<string, ModelVersion>();
@@ -86,20 +86,13 @@ const resolveUpstreamAliases = (upstreamModels: CatalogModel[]) => {
     }
   }
 
-  /** @type {Record<string, string>} */
-  const aliases: Record<string, string> = Object.fromEntries(
-    upstreamModels.flatMap(({ slug }) => {
-      const version = versions.get(slug);
-      if (version === undefined) {
-        return [];
-      }
-      const target = latestListedByLane.get(version.lane);
-      return target !== undefined && isNewer(target, version)
-        ? [[slug, target.slug]]
-        : [];
+  const excluded = [...versions.values()]
+    .filter((version) => {
+      const latest = latestListedByLane.get(version.lane);
+      return latest !== undefined && isNewer(latest, version);
     })
-  );
-  return { aliases, latestListedByLane };
+    .map(({ slug }) => slug);
+  return { excluded, latestListedByLane };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -296,12 +289,7 @@ const applyTemplate = (upstream: string) => {
  * @param {CatalogModel[]} catalog Official Codex models.
  */
 const renderConfig = (template: string, catalog: CatalogModel[]) => {
-  const { aliases, latestListedByLane } = resolveUpstreamAliases(catalog);
-  const codexAliases = Object.entries(aliases).map(([alias, name]) => ({
-    name,
-    alias,
-    fork: true
-  }));
+  const { excluded, latestListedByLane } = resolveUpstreamLanes(catalog);
   const effortOrder = ["max", "xhigh", "high", "medium", "low"];
   const effortFields = {
     claude: "output_config.effort",
@@ -363,11 +351,8 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     ])
   );
   const entries = new Map(catalog.map((model) => [model.slug, model]));
-  const codexContext = [
-    ...[...latestListedByLane.values()].map(({ slug }) => slug),
-    ...Object.keys(aliases)
-  ].map((slug) => {
-    const target = entries.get(aliases[slug] ?? slug);
+  const codexContext = [...latestListedByLane.values()].map(({ slug }) => {
+    const target = entries.get(slug);
     return {
       name: slug,
       "max-context-length": Math.min(
@@ -380,20 +365,18 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     {
       marker: "routes",
       indent: 0,
-      quote: false,
       value: { "api-keys": apiKeyGroups }
     },
     {
       marker: "effort-overrides",
       indent: 6,
-      quote: false,
       value: rules
     },
-    { marker: "codex-aliases", indent: 6, quote: true, value: codexAliases },
-    { marker: "codex-context", indent: 6, quote: true, value: codexContext }
+    { marker: "codex-exclusions", indent: 6, value: excluded },
+    { marker: "codex-context", indent: 6, value: codexContext }
   ];
   let proxy = template;
-  for (const { marker, indent, quote, value } of sections) {
+  for (const { marker, indent, value } of sections) {
     const padding = " ".repeat(indent);
     const placeholder = `\n${padding}# @${marker}\n`;
     if (proxy.split(placeholder).length !== 2) {
@@ -402,7 +385,7 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     const block = stringify(value, {
       aliasDuplicateObjects: false,
       defaultKeyType: "PLAIN",
-      defaultStringType: quote ? "QUOTE_DOUBLE" : "PLAIN",
+      defaultStringType: "PLAIN",
       lineWidth: 0
     })
       .trimEnd()

@@ -17,6 +17,26 @@
 - anchor: "    disable-cooling: false"
   comment: true
   insert: "    disable-cooling: true"
+- anchor: "  nonstream-keepalive-interval: 0"
+  comment: true
+  insert: "  nonstream-keepalive-interval: 15"
+- anchor: "  #   send-keepalive-before-ft: false # Default: false. When true and keepalive-seconds > 0, send SSE heartbeats before the first token."
+  insert: |2-
+      streaming:
+        keepalive-seconds: 15
+        send-keepalive-before-ft: true
+- anchor: "    logging-to-file: false"
+  comment: true
+  insert: "    logging-to-file: true"
+- anchor: "    logs-max-total-size-mb: 0"
+  comment: true
+  insert: "    logs-max-total-size-mb: 1024"
+- anchor: "    request-log: false"
+  comment: true
+  insert: "    request-log: true"
+- anchor: "    usage-statistics-enabled: false"
+  comment: true
+  insert: "    usage-statistics-enabled: true"
 - anchor: '  #         - ''input.#(type=="additional_tools")#.tools.#(name=="functions")#.tools.#(name=="apply_patch")#'''
   insert: |2-
       payload:
@@ -35,6 +55,8 @@
           - models:
               - name: github_copilot/gpt-*
                 protocol: codex
+              - name: copilot/gpt-*
+                protocol: openai-response
             params:
               - 'input.#(type=="reasoning" && encrypted_content%"gAAAA*")#'
               - 'input.#(type=="reasoning" && encrypted_content%"rsn_*")#'
@@ -74,13 +96,99 @@
 - anchor: '  #       alias: "sample-latest"'
   insert: |2-
       model-alias:
-        codex:
-          # @codex-aliases
+        copilot:
+          - name: copilot/gpt-6.2-sol
+            alias: gpt-6.2-sol
+          - name: copilot/gpt-6.2-astra
+            alias: gpt-6.2-astra
+          - name: copilot/gpt-6.1-terra
+            alias: gpt-6.1-terra
+          - name: copilot/gpt-6-luna
+            alias: gpt-6-luna
+          - name: copilot/claude-fable-5.2
+            alias: claude-fable-5-2
+          - name: copilot/claude-haiku-5.5
+            alias: claude-haiku-5-5
+          - name: copilot/claude-opus-5.5
+            alias: claude-opus-5-5
+          - name: copilot/claude-sonnet-5.5
+            alias: claude-sonnet-5-5
+          - name: copilot/gemini-4-hydrogen
+            alias: gemini-4-hydrogen
+          - name: copilot/gemini-4-neon
+            alias: gemini-4-neon
+          - name: copilot/mai-code-2
+            alias: mai-code-2
+          - name: copilot/mai-code-2-flash
+            alias: mai-code-2-flash
 - anchor: "  #       max-context-length: 1048576"
   insert: |2-
       settings:
         codex:
           # @codex-context
+        claude:
+          - name: claude-fable-5-2
+            max-context-length: 372000
+          - name: claude-haiku-5-5
+            max-context-length: 128000
+          - name: claude-opus-5-5
+            max-context-length: 372000
+          - name: claude-sonnet-5-5
+            max-context-length: 372000
+        copilot:
+          - name: copilot/claude-fable-5.2
+            max-context-length: 372000
+          - name: copilot/claude-haiku-5.5
+            max-context-length: 128000
+          - name: copilot/claude-opus-5.5
+            max-context-length: 372000
+          - name: copilot/claude-sonnet-5.5
+            max-context-length: 372000
+          - name: copilot/gemini-4-hydrogen
+            max-context-length: 372000
+          - name: copilot/gemini-4-neon
+            max-context-length: 372000
+          - name: copilot/mai-code-2
+            max-context-length: 372000
+          - name: copilot/mai-code-2-flash
+            max-context-length: 372000
+- anchor: '  #     - "devin/swe-2-flash" # match Devin model IDs before aliases and auth prefixes'
+  insert: |2-
+      excluded-models:
+        codex:
+          # @codex-exclusions
+        claude:
+          - claude-3-5-haiku-20241022
+          - claude-3-7-sonnet-20250219
+          - claude-fable-5
+          - claude-fable-5-1
+          - claude-haiku-4-5-20251001
+          - claude-opus-4-20250514
+          - claude-opus-4-1-20250805
+          - claude-opus-4-5-20251101
+          - claude-opus-4-6
+          - claude-opus-4-7
+          - claude-opus-4-8
+          - claude-opus-5
+          - claude-sonnet-4-20250514
+          - claude-sonnet-4-5-20250929
+          - claude-sonnet-4-6
+          - claude-sonnet-5
+        copilot:
+          - copilot/claude-fable-5
+          - copilot/claude-fable-5.1
+          - copilot/claude-haiku-4.5
+          - copilot/claude-sonnet-5
+          - copilot/gemini-4-argon
+          - copilot/gemini-4-carbon
+          - copilot/gpt-5.3-codex
+          - copilot/gpt-5.6-luna
+          - copilot/gpt-5.6-sol
+          - copilot/gpt-6-astra
+          - copilot/gpt-6-sol
+          - copilot/gpt-6.1-sol
+          - copilot/grok-4.6
+          - copilot/mai-code-1.1-flash
 - anchor: "  disable-image-generation: false"
   comment: true
   insert: '  disable-image-generation: "chat"'

@@ -1,6 +1,6 @@
 # CLIProxyAPI Sample
 
-로컬 프록시 하나로 Codex OAuth, Z.ai의 GLM 모델, Mistral의 Responses 모델을 사용할 수 있다.
+로컬 프록시 하나로 Codex OAuth, GitHub Copilot, Z.ai의 GLM 모델, Mistral의 Responses 모델을 사용할 수 있다.
 Homebrew와 Docker Compose 중 하나를 선택하고 저장소 루트에서 시작한다.
 두 설치 방식 모두 기본 접속 주소는 `http://127.0.0.1:8317`이다.
 
@@ -96,8 +96,54 @@ GLM-5.4와 GLM-5.3-Flash의 `low`, `high`, `max` 요청은 그대로 전달한�
 
 | 요청 | 프록시 동작 |
 | --- | --- |
-| 이전 GPT 모델 ID | 같은 계열에서 카탈로그에 공개된 최신 Astra, Sol, Terra 또는 Luna 모델로 연결한다. |
+| GPT 모델 ID | Codex OAuth는 각 계열에서 카탈로그에 공개된 최신 모델 ID를 사용한다. |
 | `chatgpt/` 접두사 | OAuth 계정 파일에 `"prefix": "chatgpt"`를 지정하면 접두사로도 요청할 수 있다. |
+
+### 할당량 소진 시 Copilot으로 전환
+
+설치한 프록시 설정에 [샘플의 `oauth.model-alias.copilot`, `oauth.settings.copilot`, `oauth.excluded-models`, `requests.payload.filter`](config.example.yaml)를 병합한다.
+ChatGPT를 먼저 사용하려면 Codex OAuth 계정 JSON에 최상위 `"priority": 1`을 추가한다.
+Copilot 계정은 기본 우선순위인 `0`을 사용한다.
+Claude, Gemini, MAI도 기존 자격 증명을 우선하려면 해당 자격 증명의 우선순위를 `1`로 지정한다.
+자동 전환을 사용하려면 요청 모델 ID 앞에 계정 접두사를 붙이지 않는다.
+
+| 요청 모델 ID | Copilot 대체 모델 |
+| --- | --- |
+| `gpt-6.2-sol` | `copilot/gpt-6.2-sol` |
+| `gpt-6.2-astra` | `copilot/gpt-6.2-astra` |
+| `gpt-6.1-terra` | `copilot/gpt-6.1-terra` |
+| `gpt-6-luna` | `copilot/gpt-6-luna` |
+| `claude-fable-5-2` | `copilot/claude-fable-5.2` |
+| `claude-haiku-5-5` | `copilot/claude-haiku-5.5` |
+| `claude-opus-5-5` | `copilot/claude-opus-5.5` |
+| `claude-sonnet-5-5` | `copilot/claude-sonnet-5.5` |
+| `gemini-4-hydrogen` | `copilot/gemini-4-hydrogen` |
+| `gemini-4-neon` | `copilot/gemini-4-neon` |
+| `mai-code-2` | `copilot/mai-code-2` |
+| `mai-code-2-flash` | `copilot/mai-code-2-flash` |
+
+새 세션에서는 요청 모델 ID를 제공하는 자격 증명 중 우선순위가 높은 것을 먼저 선택한다.
+프록시가 출력 전 할당량 오류로 우선 자격 증명을 사용할 수 없다고 판단하면 같은 모델 ID를 제공하는 Copilot으로 재시도할 수 있다.
+Copilot만 요청 모델 ID를 제공하면 처음부터 Copilot을 사용한다.
+이미 응답을 전송한 요청은 오류를 받은 뒤 다음 요청에서 전환될 수 있다.
+Copilot으로 전환된 세션에는 세션 고정이 적용되고, 새 세션에서는 할당량이 회복된 자격 증명이 다시 우선한다.
+
+`fork`를 생략하면 별칭으로 연결한 Copilot 모델은 `/v1/models`에 별칭으로만 공개된다.
+카탈로그 새로 고침은 모델 메타데이터를 갱신하며, 각 대체 경로는 연결한 Copilot 계정에 해당 모델 접근 권한이 있을 때 등록된다.
+샘플은 현재 Copilot 카탈로그에서 계열별 이전 버전을 제외한다.
+Gemini는 `gemini-4-hydrogen`과 `gemini-4-neon`, MAI Code는 `mai-code-2`와 `mai-code-2-flash`를 사용한다.
+Copilot의 Fable, Opus, Sonnet, Gemini, MAI Code는 372,000토큰, Haiku는 128,000토큰을 공개한다.
+Copilot 계정 JSON에 별도의 `excluded_models` 목록이 있으면 그 목록이 샘플의 공급자 설정보다 우선한다.
+
+### Claude OAuth 연결
+
+[샘플의 `oauth.settings.claude`와 `oauth.excluded-models.claude`](config.example.yaml)를 설치한 프록시 설정에 병합한다.
+Homebrew에서는 `cliproxyapi --claude-login`을 실행한다.
+Docker Compose에서는 `docker compose exec cli-proxy-api /CLIProxyAPI/CLIProxyAPI -no-browser --claude-login`을 실행한다.
+로그인 후 Claude OAuth를 우선하려면 계정 JSON에 최상위 `"priority": 1`을 추가한다.
+이미 같은 모델을 제공하는 Claude API 키의 우선순위도 `1`이면 OAuth와 API 키가 같은 우선순위로 선택된다.
+최신 Fable, Opus, Sonnet은 372,000토큰, Haiku는 128,000토큰으로 공개된다.
+Claude OAuth와 Copilot은 위 표의 요청 모델 ID를 공유한다.
 
 ### Mistral 연결
 
@@ -275,7 +321,7 @@ Codex CLI를 재시작한다.
 - 업그레이드가 있는 항목과 같은 GPT 계열의 이전 버전은 Codex 목록에서 숨긴다.
 - Codex 카탈로그의 `defaults.context_window`는 원본과 새 모델이 상속받는 컨텍스트의 상한이다.
 - Codex override의 `models`에서 모델별로 지정한 `context_window`가 상한보다 우선한다.
-- 프록시의 Codex OAuth 별칭은 같은 계열의 가장 높은 공개 버전을 가리킨다.
+- 프록시는 공식 Codex 카탈로그에서 같은 GPT 계열에 더 높은 공개 버전이 있으면 이전 모델을 `oauth.excluded-models.codex`에 추가한다.
 - 프록시 라우트는 모델별 `context_window`를 사용하고, 생략하면 프록시의 `defaults.context_window`를 사용한다.
 - 같은 별칭의 요청 값이 다르면 프록시 생성기는 가장 작은 값을 사용하고 경고를 출력한다.
 - 공식 카탈로그에 같은 별칭이 있으면 프록시는 원본 모델의 최대값도 적용한다.
