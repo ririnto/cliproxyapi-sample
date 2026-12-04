@@ -15,7 +15,7 @@
   comment: true
   insert: '  session-affinity-ttl: "24h"'
 - anchor: "    disable-cooling: false"
-  comment: true
+  replace: true
   insert: "    disable-cooling: true"
 - anchor: "  nonstream-keepalive-interval: 0"
   comment: true
