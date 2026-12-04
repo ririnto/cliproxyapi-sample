@@ -260,27 +260,25 @@ Codex CLI를 재시작한다.
 
 | 바꿀 항목 | 수정할 파일 | 다시 생성 |
 | --- | --- | --- |
-| Codex에서 표시하는 모델 | [Codex override](.codex/model_catalog.override.yaml) | `pnpm generate` |
-| 프록시 라우트와 모델 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate` |
-| 프록시와 Codex의 공통 컨텍스트 기본값 `default_context_window` | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate` |
-| 프록시 공통 설정과 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:config` |
+| Codex에서 표시하는 모델과 컨텍스트 상한 | [Codex override](.codex/model_catalog.override.yaml) | `pnpm generate:model-catalog` |
+| 프록시 라우트, 모델, 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:cliproxyapi` |
+| 프록시 공통 설정과 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:cliproxyapi` |
 
 `pnpm generate`는 프록시 샘플, Codex 카탈로그, pstack 에이전트 파일을 갱신한다.
-각 생성기는 공식 Codex 카탈로그를 직접 읽으며 다른 생성기의 결과를 읽지 않는다.
+프록시와 Codex 카탈로그 생성기는 각각 공식 Codex 카탈로그와 자체 YAML 설정을 읽는다.
 프록시 생성기는 [CLIProxyAPI의 main 샘플](https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml)에 로컬 설정을 적용한다.
-`pnpm verify:generated`는 프록시 샘플과 Codex 카탈로그를 다시 계산해 추적 파일과 비교하며, 차이가 나면 파일을 쓰지 않고 종료 상태 1을 반환한다.
+`pnpm check:cliproxyapi`와 `pnpm check:model-catalog`는 생성 결과를 추적 파일과 비교하며, 차이가 나면 파일을 쓰지 않고 종료 상태 1을 반환한다.
 
 ### 모델 설정
 
 - Codex override는 같은 slug의 필드만 덮어쓰며 새 모델은 공식 카탈로그의 첫 모델을 바탕으로 추가한다.
 - 업그레이드가 있는 항목과 같은 GPT 계열의 이전 버전은 Codex 목록에서 숨긴다.
-- 프록시 라우트와 대응하는 Codex 모델은 요청한 컨텍스트 값과 모델 카탈로그의 최대값 중 작은 값을 사용한다.
-- 프록시 라우트가 없는 Codex 모델은 기존 `context_window`와 `default_context_window` 중 작은 값을 사용한다.
+- Codex 카탈로그의 `defaults.context_window`는 원본과 새 모델이 상속받는 컨텍스트의 상한이다.
+- Codex override의 `models`에서 모델별로 지정한 `context_window`가 상한보다 우선한다.
 - 프록시의 Codex OAuth 별칭은 같은 계열의 가장 높은 공개 버전을 가리킨다.
-- 모델별 `context_window`를 지정하면 `default_context_window` 대신 그 값을 요청한다.
-- 모델별 `context_window`를 바꾸면 `pnpm generate`로 프록시 샘플과 Codex 카탈로그를 함께 갱신한다.
-- 같은 별칭의 공급자별 요청 값이 다르면 두 생성기는 공통 기본값을 사용하는 항목까지 포함해 가장 작은 요청 값을 선택하고 카탈로그 상한을 적용한다.
-- 각 생성기는 값이 다른 별칭마다 별칭과 각 요청 값을 담은 경고를 한 번 출력한다.
+- 프록시 라우트는 모델별 `context_window`를 사용하고, 생략하면 프록시의 `defaults.context_window`를 사용한다.
+- 같은 별칭의 요청 값이 다르면 프록시 생성기는 가장 작은 값을 사용하고 경고를 출력한다.
+- 공식 카탈로그에 같은 별칭이 있으면 프록시는 원본 모델의 최대값도 적용한다.
 - `efforts`는 지원하는 값을 낮은 값부터 적는다.
 - 반복되는 `efforts`와 `supported_reasoning_levels` 목록은 각 필드 안에서 `<<: &이름`으로 정의하고 `<<: *이름`으로 재사용한다.
 - 공급자 라우트 키에는 샘플 값만 두고 실제 키는 설치한 설정에 넣는다.
