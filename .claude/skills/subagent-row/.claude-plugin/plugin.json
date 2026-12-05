@@ -1,0 +1,5 @@
+{
+  "name": "subagent-row",
+  "version": "0.1.0",
+  "description": "Redraws a subagent's row with its context bar and token usage."
+}
