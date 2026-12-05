@@ -59,6 +59,17 @@ const count = (value: number) => {
 };
 
 /**
+ * @param {number} value A provider's usage, read against the one beside it.
+ */
+const preciseCount = (value: number) => {
+  const [divisor, suffix] =
+    value >= 1_000_000 ? ([1_000_000, "M"] as const) : ([1000, "k"] as const);
+  return value >= 1000
+    ? `${(value / divisor).toFixed(2)}${suffix}`
+    : String(Math.round(value));
+};
+
+/**
  * @param {number} minutes Duration in minutes.
  */
 const duration = (minutes: number) => {
@@ -85,8 +96,19 @@ interface QuotaWindow {
   used: number;
   resetsAt: number;
 }
+interface Metric {
+  label: Span;
+  value: Span;
+  /** Reset countdown text, empty when the metric has none. */
+  reset: string;
+  resetsAtMs: number | null;
+  window: QuotaWindow | null;
+}
 interface ProviderRow {
-  spans: (Span | { resetsAtMs: number })[];
+  name: Span;
+  metrics: Metric[];
+  /** Trailing note, such as the age of a cached reading. */
+  note: Span | null;
   codexWindows: QuotaWindow[];
 }
 
@@ -135,9 +157,9 @@ const allowance = (metric: Record<string, unknown>) => {
       const value =
         metric.currency === "USD"
           ? `$${remaining.toFixed(2)}`
-          : count(remaining);
+          : preciseCount(remaining);
       return {
-        span: colored(value, neutral),
+        span: colored(value, "#ABDFA7"),
         usedPercent: 100
       };
     }
@@ -162,9 +184,9 @@ const allowance = (metric: Record<string, unknown>) => {
   ) {
     const left = Math.max(0, total - used);
     const value =
-      metric.type === "budget" ? `$${used.toFixed(2)}` : count(used);
+      metric.type === "budget" ? `$${used.toFixed(2)}` : preciseCount(used);
     const maximum =
-      metric.type === "budget" ? `$${total.toFixed(2)}` : count(total);
+      metric.type === "budget" ? `$${total.toFixed(2)}` : preciseCount(total);
     return {
       span: quota(`${value}/${maximum}`, (left * 100) / total),
       usedPercent: (used * 100) / total
@@ -216,8 +238,9 @@ const renderGroup = (
           : null;
       return [
         {
-          label,
-          remaining: remaining.span,
+          label: colored(label, neutral),
+          value: remaining.span,
+          reset: "",
           resetsAtMs,
           window
         }
@@ -229,17 +252,9 @@ const renderGroup = (
   }
   return [
     {
-      spans: [
-        colored(groupLabel || name, "#A6BED3"),
-        ...metrics.flatMap(
-          ({ label: metricLabel, remaining, resetsAtMs }, index) => [
-            index === 0 ? "\u00A0\u00A0" : colored(" · ", dim),
-            colored(`${metricLabel} `, neutral),
-            remaining,
-            resetsAtMs === null ? colored("", dim) : { resetsAtMs }
-          ]
-        )
-      ],
+      name: colored(groupLabel || name, "#A6BED3"),
+      metrics,
+      note: null,
       codexWindows: metrics.flatMap(({ window }) =>
         window === null ? [] : [window]
       )
@@ -306,27 +321,38 @@ const usageItems = (rawUsage: unknown) => {
       Math.round((usedPercent * 8) / 100)
     );
     items.push([
-      colored("Context ", neutral),
       quota("▰".repeat(filled), 100 - usedPercent),
       colored("▱".repeat(8 - filled), dim),
       " ",
       quota(`${usedPercent}%`, 100 - usedPercent),
-      colored(capacity === null ? "" : ` / ${count(capacity)}`, dim)
+      ...(capacity === null ? [] : [colored(` / ${count(capacity)}`, dim)])
     ]);
   } else if (capacity !== null) {
-    items.push([colored("Context ", neutral), colored(count(capacity), dim)]);
+    items.push([colored(count(capacity), dim)]);
   }
   const tokens = record(total);
-  for (const [key, label] of Object.entries({
-    total_input_tokens: "in",
-    output_tokens: "out",
-    cache_read_input_tokens: "cache read",
-    cache_write_input_tokens: "cache write"
-  })) {
-    const value = finite(tokens[key]);
-    if (value !== null && value > 0) {
-      items.push([colored(`${label} ${count(value)}`, dim)]);
-    }
+  const read = (value: unknown) => {
+    const number = finite(value);
+    return number !== null && number > 0 ? count(number) : "";
+  };
+  const cache = [
+    tokens.cache_read_input_tokens,
+    tokens.cache_write_input_tokens
+  ]
+    .map(read)
+    .filter((text) => text !== "");
+  const input = read(tokens.total_input_tokens);
+  if (input !== "") {
+    items.push([
+      colored(
+        `in ${input}${cache.length > 0 ? `(${cache.join(", ")})` : ""}`,
+        dim
+      )
+    ]);
+  }
+  const output = read(tokens.output_tokens);
+  if (output !== "") {
+    items.push([colored(`out ${output}`, dim)]);
   }
   return items;
 };
@@ -380,7 +406,7 @@ const rateLimitItems = (account: unknown, displayedWindows: QuotaWindow[]) => {
         return [
           {
             name: name === "codex" ? "Codex" : display(name) || "Codex",
-            label: `${period} `,
+            label: period,
             remaining: quota(`${left}% left`, left),
             reset
           }
@@ -392,50 +418,163 @@ const rateLimitItems = (account: unknown, displayedWindows: QuotaWindow[]) => {
 /**
  * @param {Span[]} row Provider line.
  */
-const width = (row: Span[]) =>
-  row.reduce(
-    (size, span) =>
-      size + (typeof span === "string" ? span.length : span.children[0].length),
-    0
-  );
+const text = (span: Span) =>
+  typeof span === "string" ? span : span.children[0];
+
+// Characters a terminal draws across two cells, such as Korean, CJK and
+// full-width forms.
+const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦]/u;
+const cells = (span: Span) => {
+  let size = 0;
+  for (const char of text(span)) {
+    size += WIDE.test(char) ? 2 : 1;
+  }
+  return size;
+};
 
 /**
- * @param {Span[][]} groups Provider groups in display order.
+ * @param {Span} span Text to pad.
+ * @param {number} size Cells to fill.
+ * @param {"start" | "end"} align The side the text starts from.
  */
-const pack = (groups: Span[][]) => {
-  const pairs = [];
-  for (let index = 0; index < groups.length; index += 1) {
-    const first = groups[index];
-    const second = groups[index + 1];
-    if (second !== undefined && width(first) + width(second) + 5 <= 120) {
-      pairs.push({ first, second });
-      index += 1;
-    } else {
-      pairs.push({ first });
+const pad = (span: Span, size: number, align: "start" | "end") => {
+  const value = text(span);
+  const gap = " ".repeat(Math.max(0, size - cells(span)));
+  const joined = align === "end" ? `${gap}${value}` : `${value}${gap}`;
+  return typeof span === "string"
+    ? joined
+    : colored(joined, span.props.color, span.props.weight);
+};
+
+/** The widest cells of each part, over the rows that share a column. */
+interface Column {
+  name: number;
+  metrics: { label: number; value: number; tail: number }[];
+}
+
+const columnOf = (rows: ProviderRow[]): Column => {
+  const column: Column = { name: 0, metrics: [] };
+  for (const row of rows) {
+    column.name = Math.max(column.name, cells(row.name));
+    for (const [index, metric] of row.metrics.entries()) {
+      const part = column.metrics[index] ?? {
+        label: 0,
+        value: 0,
+        tail: 0
+      };
+      column.metrics[index] = part;
+      part.label = Math.max(part.label, cells(metric.label));
+      part.value = Math.max(part.value, cells(metric.value));
+      part.tail = Math.max(part.tail, metric.reset.length);
     }
   }
-  const column = Math.max(
-    0,
-    ...pairs.flatMap(({ first, second }) =>
-      second === undefined ? [] : [width(first)]
-    )
-  );
-  return pairs.flatMap(({ first, second }) => {
-    if (second === undefined) {
-      return [first];
+  return column;
+};
+
+/** A provider's own width before any padding. */
+const rowWidth = (row: ProviderRow) =>
+  cells(row.name) +
+  2 +
+  row.metrics.reduce(
+    (size, metric) =>
+      size +
+      (size > 0 ? 3 : 0) +
+      cells(metric.label) +
+      1 +
+      cells(metric.value) +
+      (metric.reset === "" ? 0 : 3 + metric.reset.length),
+    0
+  ) +
+  (row.note === null ? 0 : 3 + cells(row.note));
+
+const lineCells = (line: Span[]) =>
+  line.reduce((size, span) => size + cells(span), 0);
+
+const resetText = (metric: Metric, now: number) => {
+  if (metric.resetsAtMs === null) {
+    return metric.reset;
+  }
+  if (metric.resetsAtMs <= now) {
+    return "";
+  }
+  return duration(Math.floor((metric.resetsAtMs - now) / 60_000));
+};
+
+/** A row drawn to its column's cells; the time of each metric ends at the right. */
+const drawRow = (row: ProviderRow, column: Column, now: number) => {
+  const spans: Span[] = [pad(row.name, column.name, "start"), "  "];
+  for (const [index, metric] of row.metrics.entries()) {
+    const part = column.metrics[index];
+    const reset = resetText(metric, now);
+    if (part === undefined) {
+      continue;
     }
-    if (column + width(second) + 5 > 120) {
-      return [first, second];
+    spans.push(
+      ...(index === 0 ? [] : [colored(" · ", dim)]),
+      pad(metric.label, part.label, "end"),
+      " ",
+      pad(metric.value, part.value, "end"),
+      ...(reset === ""
+        ? []
+        : [colored(` ↻${reset.padStart(part.tail, " ")}`, dim)])
+    );
+  }
+  if (row.note !== null) {
+    spans.push(colored(" · ", dim), row.note);
+  }
+  return spans;
+};
+
+/** The thread's run state, left out while it is ready. */
+const runStateItems = (agent: unknown): Span[][] => {
+  const state = display(record(agent).state);
+  if (state === "" || state === "ready") {
+    return [];
+  }
+  return [
+    [
+      colored(
+        state,
+        state === "working" || state === "thinking" ? "#F2B590" : dim
+      )
+    ]
+  ];
+};
+
+/** The account's own quotas, one row per quota family. */
+const nativeRowsOf = (account: unknown, displayedWindows: QuotaWindow[]) => {
+  const rows: ProviderRow[] = [];
+  for (const item of rateLimitItems(account, displayedWindows)) {
+    let row = rows.at(-1);
+    if (row === undefined || text(row.name) !== item.name) {
+      row = {
+        name: colored(item.name, "#A6BED3"),
+        metrics: [],
+        note: null,
+        codexWindows: []
+      };
+      rows.push(row);
     }
-    const padding = "\u00A0".repeat(column - width(first) + 2);
-    return [[...first, colored(`${padding}│\u00A0\u00A0`, dim), ...second]];
-  });
+    row.metrics.push({
+      label: colored(item.label, neutral),
+      value: item.remaining,
+      reset: item.reset.replace(/^ ↻/u, ""),
+      resetsAtMs: null,
+      window: null
+    });
+  }
+  return rows;
 };
 
 const staleUsageMs = 30 * 60_000;
 
 const formatFetchedAt = (fetchedAt: number) =>
   `${new Date(fetchedAt).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+/** Codex refuses a tree of more than 256 nodes; stay below it with room. */
+const maxNodes = 240;
+/** Codex shows two footer lines inline and up to four in fullscreen. */
+const maxProviderLines = 3;
 
 /**
  * @param {unknown} state Codex statusline snapshot.
@@ -448,7 +587,7 @@ export const renderFooter = (
   now: number
 ) => {
   let oldestCachedAt = Number.POSITIVE_INFINITY;
-  const addonRows = providers
+  const addonRows: ProviderRow[] = providers
     .flatMap(({ rows, fetchedAt }) => {
       if (rows === null) {
         return [];
@@ -461,10 +600,7 @@ export const renderFooter = (
       }
       return rows.map((row) => ({
         ...row,
-        spans: [
-          ...row.spans,
-          colored(` · cached ${formatFetchedAt(fetchedAt)}`, dim)
-        ]
+        note: colored(`cached ${formatFetchedAt(fetchedAt)}`, dim)
       }));
     })
     .slice(0, 12);
@@ -478,6 +614,7 @@ export const renderFooter = (
   }
   const header = [
     modelSpans,
+    ...runStateItems(record(thread).agent),
     ...(oldestCachedAt === Number.POSITIVE_INFINITY
       ? []
       : [[colored(`oldest cached ${formatFetchedAt(oldestCachedAt)}`, dim)]]),
@@ -489,41 +626,58 @@ export const renderFooter = (
   ].flatMap((group, index) =>
     index === 0 ? group : [colored(" · ", dim), ...group]
   );
-  const nativeLimitRows = rateLimitItems(
+  const nativeRows = nativeRowsOf(
     account,
     addonRows.flatMap((row) => row.codexWindows)
   );
-  const nativeLimits = nativeLimitRows.flatMap(
-    ({ name: provider, label, remaining, reset }, index) => [
-      ...(index === 0 ? [] : [colored(" · ", dim)]),
-      ...(index === 0 || nativeLimitRows[index - 1].name !== provider
-        ? [colored(provider, "#A6BED3"), colored("\u00A0\u00A0", neutral)]
-        : []),
-      colored(label, neutral),
-      remaining,
-      colored(reset, dim)
-    ]
+  // Two providers share a line when both fit; the first rows go in first.
+  const rows = [...nativeRows, ...addonRows];
+  const pairs: { first: ProviderRow; second: ProviderRow | null }[] = [];
+  for (let index = 0; index < rows.length; index += 1) {
+    const first = rows[index];
+    const second = rows[index + 1];
+    if (second !== undefined && rowWidth(first) + rowWidth(second) + 5 <= 120) {
+      pairs.push({ first, second });
+      index += 1;
+    } else {
+      pairs.push({ first, second: null });
+    }
+  }
+  const packed = pairs.slice(0, maxProviderLines);
+  const left = packed.filter(({ second }) => second !== null);
+  const leftColumn = columnOf(left.map(({ first }) => first));
+  const rightColumn = columnOf(
+    left.flatMap(({ second }) => (second === null ? [] : [second]))
   );
-  const providerRows = addonRows.map(({ spans }) =>
-    spans.map((span) =>
-      typeof span !== "string" && "resetsAtMs" in span
-        ? colored(
-            span.resetsAtMs > now
-              ? ` ↻${duration(Math.floor((span.resetsAtMs - now) / 60_000))}`
-              : "",
-            dim
-          )
-        : span
-    )
+  const columnWidth = Math.max(
+    0,
+    ...left.map(({ first: row }) => lineCells(drawRow(row, leftColumn, now)))
   );
-  if (nativeLimits.length > 0) {
-    providerRows.unshift(nativeLimits);
+  const lines: Span[][] = packed.map(({ first, second }) => {
+    const head = drawRow(
+      first,
+      second === null ? columnOf([first]) : leftColumn,
+      now
+    );
+    return second === null
+      ? head
+      : [
+          ...head,
+          "\u00A0".repeat(Math.max(0, columnWidth - lineCells(head) + 2)),
+          colored("\u2502\u00A0\u00A0", dim),
+          ...drawRow(second, rightColumn, now)
+        ];
+  });
+  let nodes = 1 + header.length + lines.length;
+  while (nodes > maxNodes && lines.length > 0) {
+    const dropped = lines.pop();
+    nodes -= 1 + (dropped?.length ?? 0);
   }
   return {
     type: "text",
     children: [
       ...preventSoftWrap(header),
-      ...pack(providerRows).flatMap((line) => ["\n", ...preventSoftWrap(line)])
+      ...lines.flatMap((line) => ["\n", ...preventSoftWrap(line)])
     ]
   };
 };
