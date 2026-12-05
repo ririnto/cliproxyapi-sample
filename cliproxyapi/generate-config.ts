@@ -194,12 +194,14 @@ const catalogUrl = readString(
     .map(readMap)
     .find(({ type }) => type === "codex-catalog")?.url
 );
-const { claude, codex } = readMap(modelConfig.routes);
+const { claude, "openai-compatibility": openaiCompatibility } = readMap(
+  modelConfig.routes
+);
 const apiKeys = Object.fromEntries(
   (
     [
       ["claude", claude],
-      ["codex", codex]
+      ["openai-compatibility", openaiCompatibility]
     ] as const
   ).map(
     ([protocol, groups]) =>
@@ -295,47 +297,49 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
   const effortOrder = ["max", "xhigh", "high", "medium", "low"];
   const effortFields = {
     claude: "output_config.effort",
-    codex: "reasoning.effort"
+    "openai-compatibility": "reasoning_effort"
   } as const;
   const routeWindows = resolveRouteContextWindows(catalog);
-  const rules = (["claude", "codex"] as const).flatMap((protocol) => {
-    const field = effortFields[protocol];
-    const effortsByModel = new Map(
-      apiKeys[protocol].flatMap(({ models }) =>
-        models.map(
-          (model) =>
-            [
-              protocol === "claude" ? model.alias : model.name,
-              model.efforts
-            ] as const
+  const rules = (["claude", "openai-compatibility"] as const).flatMap(
+    (protocol) => {
+      const field = effortFields[protocol];
+      const effortsByModel = new Map(
+        apiKeys[protocol].flatMap(({ models }) =>
+          models.map(
+            (model) =>
+              [
+                protocol === "claude" ? model.alias : model.name,
+                model.efforts
+              ] as const
+          )
         )
-      )
-    );
-    return effortOrder.flatMap((requested, index) => {
-      const byTarget = new Map<string, string[]>();
-      for (const [name, supported] of effortsByModel) {
-        if (!supported.includes(requested)) {
-          const forwarded =
-            effortOrder
-              .slice(0, index)
-              .findLast((level) => supported.includes(level)) ??
-            effortOrder.find((level) => supported.includes(level));
-          if (forwarded === undefined) {
-            throw new Error(`No usable reasoning effort for ${name}`);
+      );
+      return effortOrder.flatMap((requested, index) => {
+        const byTarget = new Map<string, string[]>();
+        for (const [name, supported] of effortsByModel) {
+          if (!supported.includes(requested)) {
+            const forwarded =
+              effortOrder
+                .slice(0, index)
+                .findLast((level) => supported.includes(level)) ??
+              effortOrder.find((level) => supported.includes(level));
+            if (forwarded === undefined) {
+              throw new Error(`No usable reasoning effort for ${name}`);
+            }
+            byTarget.set(forwarded, [...(byTarget.get(forwarded) ?? []), name]);
           }
-          byTarget.set(forwarded, [...(byTarget.get(forwarded) ?? []), name]);
         }
-      }
-      return [...byTarget].map(([forwarded, names]) => ({
-        models: names.map((name) => ({
-          name,
-          protocol,
-          match: [{ [field]: requested }]
-        })),
-        params: { [field]: forwarded }
-      }));
-    });
-  });
+        return [...byTarget].map(([forwarded, names]) => ({
+          models: names.map((name) => ({
+            name,
+            ...(protocol !== "openai-compatibility" && { protocol }),
+            match: [{ [field]: requested }]
+          })),
+          params: { [field]: forwarded }
+        }));
+      });
+    }
+  );
   const apiKeyGroups = Object.fromEntries(
     Object.entries(apiKeys).map(([protocol, groups]) => [
       protocol,

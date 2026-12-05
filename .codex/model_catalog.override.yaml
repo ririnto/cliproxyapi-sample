@@ -19,9 +19,7 @@ models:
       service_tiers: []
       additional_speed_tiers: []
       experimental_supported_tools: []
-      supports_search_tool: false
       apply_patch_tool_type: null
-      use_responses_lite: false
       tool_mode: direct
   - slug: glm-5.3-flash
     context_window: 292000
@@ -41,8 +39,6 @@ models:
     <<: &mistral-model-defaults
       <<: *custom-model-defaults
       prefer_websockets: false
-      supports_search_tool: false
-      use_responses_lite: false
   - slug: mistral-large-4-0
     context_window: 292000
     display_name: Mistral Large 4
@@ -57,3 +53,26 @@ models:
       - effort: high
         description: Enhanced Reasoning
     <<: *mistral-model-defaults
+  - slug: mai-code-2
+    display_name: MAI Code 2
+    description: Microsoft coding model for multi-file changes and repository-wide reasoning
+    context_window: 372000
+    max_context_window: 1050000
+    default_reasoning_level: medium
+    supported_reasoning_levels:
+      <<: &low-medium-high-xhigh-max
+        - low
+        - medium
+        - high
+        - xhigh
+        - max
+    <<: *custom-model-defaults
+  - slug: mai-code-2-flash
+    display_name: MAI Code 2 Flash
+    description: Microsoft coding model for targeted edits and routine fixes
+    context_window: 372000
+    max_context_window: 1050000
+    default_reasoning_level: medium
+    supported_reasoning_levels:
+      <<: *low-medium-high-xhigh-max
+    <<: *custom-model-defaults

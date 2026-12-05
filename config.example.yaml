@@ -460,57 +460,55 @@ requests:
           output_config.effort: high
       - models:
           - name: mistral-large-4
-            protocol: codex
             match:
-              - reasoning.effort: max
+              - reasoning_effort: max
         params:
-          reasoning.effort: high
+          reasoning_effort: high
       - models:
           - name: zai-glm-5-4
-            protocol: codex
             match:
-              - reasoning.effort: xhigh
+              - reasoning_effort: xhigh
           - name: zai-glm-5-3-flash
-            protocol: codex
             match:
-              - reasoning.effort: xhigh
+              - reasoning_effort: xhigh
           - name: deepseek-v4-1-flash-1017
-            protocol: codex
             match:
-              - reasoning.effort: xhigh
+              - reasoning_effort: xhigh
         params:
-          reasoning.effort: max
+          reasoning_effort: max
       - models:
           - name: mistral-large-4
-            protocol: codex
             match:
-              - reasoning.effort: xhigh
+              - reasoning_effort: xhigh
         params:
-          reasoning.effort: high
+          reasoning_effort: high
       - models:
           - name: zai-glm-5-4
-            protocol: codex
             match:
-              - reasoning.effort: medium
+              - reasoning_effort: medium
           - name: zai-glm-5-3-flash
-            protocol: codex
             match:
-              - reasoning.effort: medium
+              - reasoning_effort: medium
           - name: deepseek-v4-1-flash-1017
-            protocol: codex
             match:
-              - reasoning.effort: medium
+              - reasoning_effort: medium
         params:
-          reasoning.effort: high
+          reasoning_effort: high
       - models:
           - name: zai-glm-*
-            protocol: codex
           - name: deepseek-v4-1-flash-1017
-            protocol: codex
           - name: mistral-large-4
-            protocol: codex
         params:
           metadata.call_source: vibe_code
+      - models:
+          - name: copilot/mai-code-2
+            match:
+              - reasoning.context: all_turns
+          - name: copilot/mai-code-2-flash
+            match:
+              - reasoning.context: all_turns
+        params:
+          reasoning.context: current_turn
     filter:
       - models:
           - name: github_copilot/gpt-*
@@ -535,16 +533,11 @@ requests:
           - 'input.#(type=="compaction" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"smry_*")#'
       - models:
           - name: zai-glm-*
-            protocol: codex
           - name: deepseek-v4-1-flash-1017
-            protocol: codex
           - name: mistral-large-4
-            protocol: codex
         params:
-          - access_programs
-          - reasoning.summary
+          - 'messages.#(role=="assistant")#.reasoning_content'
           - 'tools.#(type=="web_search")#'
-          - 'input.#(type=="reasoning" && encrypted_content%"?*")#.encrypted_content'
 
 # Client-facing compatibility settings apply to both OAuth and API-key routes.
 client:
@@ -680,7 +673,8 @@ upstream:
     # model catalog advertises supports_search_tool for a Claude model only when every
     # credential serving it supports native tool search.
     # Default false keeps the translation and catalog behavior that predate tool_search support.
-    tool-search: false
+    # tool-search: false
+    tool-search: true
 
     # When true, inject Anthropic server-side refusal fallbacks on cloaked Claude requests
     # when the request body does not already specify fallbacks (claude-opus-5-5 -> claude-opus-4-8,
@@ -1258,7 +1252,7 @@ api-keys:
               - high
               - medium
               - low
-  codex:
+  openai-compatibility:
     - name: mistral
       base-url: https://api.mistral.ai/v1
       keys:
