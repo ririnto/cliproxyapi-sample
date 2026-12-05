@@ -220,14 +220,22 @@ Codex 사용자 디렉터리에 비어 있지 않은 `AGENTS.override.md`가 있
 ```sh
 dest="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 mkdir -p "$dest/statusline"
-cp .claude/statusline.ts .claude/subagent-statusline.ts "$dest/"
+cp .claude/statusline.ts "$dest/"
 cp .claude/statusline/*.ts .claude/statusline/providers.json "$dest/statusline/"
 ```
 
 다음 항목을 사용자 [`settings.json`](.claude/settings.json)에 병합한다.
 
 - `statusLine`
-- `subagentStatusLine`
+
+`subagent-row` mod는 하위 에이전트 행에 컨텍스트 막대와 경과 시간을 그린다.
+Claude Code는 `.claude/skills/` 바로 아래의 plugin 폴더를 이 저장소의 세션에서마다 읽는다.
+다른 저장소에서도 쓰려면 사용자 `skills` 폴더로 복사한다. 사용자 사본이 있으면 이 저장소에서는 사용자 사본이 우선한다.
+
+```sh
+mkdir -p "$HOME/.claude/skills"
+cp -R .claude/skills/subagent-row "$HOME/.claude/skills/"
+```
 
 Claude Code를 재시작한다.
 
@@ -265,7 +273,7 @@ Codex는 사용량 SQLite를 WAL 모드로 전환하고 읽기 전용 연결로 
 별도 프로세스가 캐시 갱신을 이어가므로 Codex를 닫아도 이미 시작한 갱신은 저장할 수 있다.
 갱신 프로세스는 SQLite 쓰기 잠금과 갱신 권한이 풀리기를 최대 2분 동안 기다린다.
 30분이 지난 사용량에는 조회 시각을 UTC로 표시한다.
-기존 설치를 갱신할 때는 두 상태줄과 `statusline/`의 모듈을 함께 다시 복사한다.
+기존 설치 갱신할 때는 두 상태줄과 `statusline/`의 모듈을 함께 다시 복사한다.
 
 다음 설정은 사용자 [`config.toml`](.codex/config.toml)에 병합한다.
 `CODEX_HOME`이 지정되어 있지 않으면 `$HOME/.codex`를 사용한다.

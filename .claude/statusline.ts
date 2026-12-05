@@ -15,9 +15,13 @@ import { withUsageCache } from "./statusline/usage-cache.ts";
 
 type RecordValue = Record<string, unknown>;
 type ProviderAddon = RecordValue & { script: string; credential: string };
+interface ProviderRow {
+  metrics: RecordValue[];
+  name: string;
+}
 interface ProviderLine {
-  line: string;
   primary: boolean;
+  rows: ProviderRow[];
   fetchedAt: number | null;
 }
 interface ProviderUpdate {
@@ -67,7 +71,7 @@ const GREEN = "\u001B[38;2;171;223;167m";
 const BLUE = "\u001B[38;2;143;179;239m";
 const PROVIDER = "\u001B[38;2;166;190;211m";
 const SEPARATOR = `${DIM} · ${RESET}`;
-const GROUP_SEPARATOR = `${DIM}  │  ${RESET}`;
+const GROUP_SEPARATOR = `${DIM} │ ${RESET}`;
 const PCT_GREEN = 70;
 const PCT_YELLOW = 90;
 
@@ -106,6 +110,20 @@ const metricPercentage = (metric: RecordValue) => {
  */
 const scaledText = (number: number, divisor: number, suffix: string) =>
   `${(number / divisor).toFixed(1).replace(/\.0$/u, "")}${suffix}`;
+
+/**
+ * @param {unknown} value - value input.
+ */
+const preciseText = (value: unknown) => {
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return "0";
+  }
+  if (number >= 1_000_000) {
+    return `${(number / 1_000_000).toFixed(2)}M`;
+  }
+  return number >= 1000 ? `${(number / 1000).toFixed(2)}k` : number.toFixed(2);
+};
 
 /**
  * @param {unknown} value - value input.
@@ -201,7 +219,7 @@ const metricDisplay = (metric: RecordValue) => {
     return "";
   }
   if (metric.type === "usage") {
-    return `${numberText(metric.used)}/${numberText(metric.total)}`;
+    return `${preciseText(metric.used)}/${preciseText(metric.total)}`;
   }
   if (metric.type === "credit") {
     if (metric.currency === "USD") {
@@ -248,9 +266,29 @@ const thresholdFor = (
 /**
  * @param {RecordValue} metric - metric input.
  */
-const renderMetric = (metric: RecordValue) => {
+const metricParts = (metric: RecordValue) => {
   const reset = metric.resetsInMs ?? metric.resets_in_ms;
-  return `${displayText(metric.label)} ${barColor(metricPercent(metric))}${displayText(metricDisplay(metric))}${RESET}${reset === undefined ? "" : ` ${DIM}↻${resetText(reset)}${RESET}`}`;
+  return {
+    label: displayText(metric.label),
+    tail: reset === undefined ? "" : resetText(reset),
+    value: displayText(metricDisplay(metric))
+  };
+};
+
+/**
+ * @param {RecordValue} metric - metric input.
+ * @param {ProviderCell} cell - Widths to pad the parts to, for a row that aligns them.
+ * @param {boolean} follows - Whether a metric precedes this one.
+ */
+const renderMetric = (
+  metric: RecordValue,
+  cell: ProviderCell = NO_PAD,
+  follows = false
+) => {
+  const { label, tail, value } = metricParts(metric);
+  const color =
+    metric.type === "credit" ? GREEN : barColor(metricPercent(metric));
+  return `${follows ? `${label.padEnd(cell[0])} ` : label.padStart(cell[0])} ${color}${value.padStart(cell[1])}${RESET}${tail === "" ? "" : `${DIM} ↻${tail.padStart(cell[2])}${RESET}`}`;
 };
 
 /**
@@ -306,34 +344,36 @@ const windowRow = (
   label: string,
   rateLimits: RecordValue,
   nowMs: number
-) => {
+): RecordValue | null => {
   const window = rateLimits?.[key];
   const percentage = usedPercentage(window);
-  if (percentage === null) {
-    return "";
-  }
-  return renderMetric({
-    label,
-    percentage,
-    resetsInMs: Math.trunc(
-      Number(truthyOr(record(window).resets_at, 0)) * 1000 - nowMs
-    ),
-    type: "percentage"
-  });
+  return percentage === null
+    ? null
+    : {
+        label,
+        percentage,
+        resetsInMs: Math.trunc(
+          Number(truthyOr(record(window).resets_at, 0)) * 1000 - nowMs
+        ),
+        type: "percentage"
+      };
 };
 
 /**
  * @param {RecordValue} rateLimits - rateLimits input.
  * @param {number} nowMs - nowMs input.
  */
-const spendRow = (rateLimits: RecordValue, nowMs: number) => {
+const spendRow = (
+  rateLimits: RecordValue,
+  nowMs: number
+): RecordValue | null => {
   const spend = record(rateLimits.spend_limit);
   const dollars = spendDollarPair(spend);
   const percentage = dollars
     ? (dollars.used / dollars.limit) * 100
     : usedPercentage(spend);
   if (percentage === null) {
-    return "";
+    return null;
   }
   const metric = dollars
     ? {
@@ -344,11 +384,9 @@ const spendRow = (rateLimits: RecordValue, nowMs: number) => {
         used: dollars.used
       }
     : { label: "spend", percentage, type: "percentage" };
-  return renderMetric(
-    isFiniteNumber(spend?.resets_at)
-      ? { ...metric, resetsInMs: Math.trunc(spend.resets_at * 1000 - nowMs) }
-      : metric
-  );
+  return isFiniteNumber(spend?.resets_at)
+    ? { ...metric, resetsInMs: Math.trunc(spend.resets_at * 1000 - nowMs) }
+    : metric;
 };
 
 /**
@@ -360,19 +398,22 @@ const renderRateLimits = (rateLimits: RecordValue, nowMs: number) =>
     windowRow("five_hour", "5h", rateLimits, nowMs),
     windowRow("seven_day", "7d", rateLimits, nowMs),
     spendRow(rateLimits, nowMs)
-  ].filter(Boolean);
+  ].filter(isRecord);
 
 /**
  * @param {RecordValue} addon - addon input.
  * @param {unknown} snapshot - snapshot input.
  */
-const renderSnapshot = (addon: RecordValue, snapshot: unknown) => {
+const renderSnapshot = (
+  addon: RecordValue,
+  snapshot: unknown
+): ProviderRow[] => {
   if (!isRecord(snapshot) || !Array.isArray(snapshot.groups)) {
-    return "";
+    return [];
   }
   return array(snapshot.groups)
     .map(record)
-    .map((group) => {
+    .flatMap((group) => {
       const metrics = (
         isRecord(group)
           ? array(group.metrics)
@@ -392,21 +433,26 @@ const renderSnapshot = (addon: RecordValue, snapshot: unknown) => {
         );
       });
       if (!metrics.length) {
-        return "";
+        return [];
       }
-      const content = metrics.map(renderMetric).join(SEPARATOR);
       const groupName =
         typeof group.label === "string" && group.label
           ? group.label
           : addon.name;
       const displayName =
         truthy(group.label) || !truthy(addon.hideName) ? groupName : "";
-      return truthy(displayName)
-        ? `${PROVIDER}${displayText(displayName).replace(/\s+\((?:Pro|Individual)\)$/u, "")}${RESET}  ${content}`
-        : content;
-    })
-    .filter(Boolean)
-    .join(GROUP_SEPARATOR);
+      return [
+        {
+          metrics,
+          name: truthy(displayName)
+            ? displayText(displayName).replace(
+                /\s+\((?:Pro|Individual)\)$/u,
+                ""
+              )
+            : ""
+        }
+      ];
+    });
 };
 
 /**
@@ -509,7 +555,7 @@ const refreshAddons = async (nativeUsage: boolean) => {
               {
                 index,
                 result: {
-                  line: renderSnapshot(addon, snapshot),
+                  rows: renderSnapshot(addon, snapshot),
                   primary: Boolean(addon.primary),
                   fetchedAt:
                     isFiniteNumber(fetchedAt) &&
@@ -567,8 +613,8 @@ const renderContext = (input: RecordValue) => {
   const percentage = known ? Math.max(0, Math.min(100, Math.trunc(value))) : 0;
   const size = Math.trunc(Number(truthyOr(context.context_window_size, 0)));
   return known
-    ? `Context ${barColor(percentage)}${usageBar(percentage)}${RESET} ${barColor(percentage)}${percentage}%${RESET}${size ? ` ${DIM}/ ${numberText(size)}${RESET}` : ""}`
-    : `Context ${DIM}${size ? numberText(size) : "waiting"}${RESET}`;
+    ? `${barColor(percentage)}${usageBar(percentage)}${RESET} ${barColor(percentage)}${percentage}%${RESET}${size ? ` ${DIM}/ ${numberText(size)}${RESET}` : ""}`
+    : `${DIM}${size ? numberText(size) : "waiting"}${RESET}`;
 };
 
 const renderHeader = (input: RecordValue, branch: string) => {
@@ -580,17 +626,7 @@ const renderHeader = (input: RecordValue, branch: string) => {
   const effortLevel = record(input.effort).level;
   const effort = truthy(effortLevel) ? effortLevel : truthyOr(model.effort, "");
   const workspace = record(input.workspace);
-  const cost = record(input.cost);
-  const dollars = Number(truthyOr(cost.total_cost_usd, 0));
-  const seconds = Math.trunc(
-    Number(truthyOr(cost.total_duration_ms, 0)) / 1000
-  );
-  const details = [
-    ...(dollars > 0 ? [`$${dollars.toFixed(2)}`] : []),
-    ...(seconds > 0
-      ? [seconds < 60 ? `${seconds}s` : `${Math.trunc(seconds / 60)}m`]
-      : [])
-  ];
+  const dollarsText = costText(input);
   const currentDir = textOr(
     workspace.current_dir,
     textOr(workspace.project_dir, process.cwd())
@@ -601,64 +637,121 @@ const renderHeader = (input: RecordValue, branch: string) => {
     `${MODEL_COLOR}${BOLD}${displayText(modelName)}${RESET}${truthy(effort) ? ` ${DIM}${displayText(effort)}${RESET}` : ""}`,
     `${GREEN}${displayText(currentDir === projectDir ? projectName : `${projectName}/${path.basename(currentDir)}`)}${RESET}`,
     ...(branch ? [`${BLUE}${displayText(branch)}${RESET}`] : []),
-    ...(details.length ? [`${DIM}${details.join(" · ")}${RESET}`] : []),
-    renderContext(input)
+    renderContext(input),
+    dollarsText
   ].join(SEPARATOR);
 };
 
+/** A session's cost so far, for the header. */
+const costText = (input: RecordValue) => {
+  const dollars = Number(truthyOr(record(input.cost).total_cost_usd, 0));
+  return dollars > 0 ? `$${dollars.toFixed(2)}` : "";
+};
+
+const durationText = (input: RecordValue) => {
+  const seconds = Math.trunc(
+    Number(truthyOr(record(input.cost).total_duration_ms, 0)) / 1000
+  );
+  if (seconds <= 0) {
+    return "";
+  }
+  const text = seconds < 60 ? `${seconds}s` : `${Math.trunc(seconds / 60)}m`;
+  return `${DIM}${text}${RESET}`;
+};
+
 /**
- * @param {RecordValue} input - input input.
+ * @param {RecordValue} input - Status input.
  */
 const renderTokens = (input: RecordValue) => {
   const context = record(input.context_window);
   const usage = record(context.current_usage);
-  const metrics = [
-    ["in", context.total_input_tokens],
-    ["out", context.total_output_tokens],
-    ["cache read", usage.cache_read_input_tokens],
-    ["cache write", usage.cache_creation_input_tokens]
-  ].filter(([, value]) => Number(value) > 0);
-  return metrics.length
-    ? `${DIM}${metrics.map(([label, value]) => `${String(label)} ${numberText(value)}`).join(" · ")}${RESET}`
-    : "";
+  const cache = [
+    usage.cache_read_input_tokens,
+    usage.cache_creation_input_tokens
+  ]
+    .filter((value) => Number(value) > 0)
+    .map(numberText);
+  return [
+    Number(context.total_input_tokens) > 0
+      ? `in ${numberText(context.total_input_tokens)}${cache.length ? `(${cache.join(", ")})` : ""}`
+      : "",
+    Number(context.total_output_tokens) > 0
+      ? `out ${numberText(context.total_output_tokens)}`
+      : ""
+  ]
+    .filter(Boolean)
+    .map((token) => `${DIM}${token}${RESET}`)
+    .join(SEPARATOR);
 };
 
-/**
- * @param {string[]} rows - rows input.
- */
-const packProviderRows = (rows: string[]) => {
-  const packed = [];
-  let current = [];
-  for (const row of rows) {
-    const combined = [...current, row].join(GROUP_SEPARATOR);
+type ProviderCell = [label: number, value: number, tail: number];
+const NO_PAD: ProviderCell = [0, 0, 0];
+const plainWidth = (text: string) => stripVTControlCharacters(text).length;
+type ProviderEntry = ProviderRow & {
+  draw: (cells: ProviderCell[], nameWidth: number) => string;
+  sizes: ProviderCell[];
+};
+
+const packProviderRows = (rows: ProviderEntry[]) => {
+  const bare = rows.map((row) => plainWidth(row.draw([], 0)));
+  const packed: number[][] = [];
+  let current: number[] = [];
+  for (const index of rows.keys()) {
+    const combined = current
+      .map((slot) => bare[slot])
+      .reduce((sum, size) => sum + size, 0);
     if (
       current.length &&
-      (current.length >= 2 || stripVTControlCharacters(combined).length > 120)
+      (current.length >= 2 ||
+        combined + plainWidth(GROUP_SEPARATOR) > 120 - bare[index])
     ) {
       packed.push(current);
       current = [];
     }
-    current.push(row);
+    current.push(index);
   }
   if (current.length) {
     packed.push(current);
   }
+  const cellsAt = (column: number): ProviderCell[] => {
+    const sizes = packed.map(
+      (group) => rows[group[column]]?.sizes ?? ([] as ProviderCell[])
+    );
+    const widest = (position: number, part: number) =>
+      Math.max(0, ...sizes.map((cells) => cells[position]?.[part] ?? 0));
+    return Array.from(
+      { length: Math.max(0, ...sizes.map((cells) => cells.length)) },
+      (_, position) => [
+        widest(position, 0),
+        widest(position, 1),
+        widest(position, 2)
+      ]
+    );
+  };
+  const nameWidthAt = (column: number) =>
+    Math.max(
+      0,
+      ...packed.map((group) => rows[group[column]]?.name.length ?? 0)
+    );
+  const lefts = packed.map((group) =>
+    rows[group[0]].draw(cellsAt(0), nameWidthAt(0))
+  );
   const columnWidth = Math.max(
     0,
-    ...packed
-      .filter((group) => group.length === 2)
-      .map(([left]) => stripVTControlCharacters(left).length)
+    ...lefts
+      .filter((_, index) => packed[index].length === 2)
+      .map((left) => plainWidth(left))
   );
-  return packed.flatMap(([left, right]) => {
-    if (!right) {
+  return packed.flatMap((group, index) => {
+    const left = lefts[index];
+    if (group.length < 2) {
       return [left];
     }
+    const right = rows[group[1]].draw(cellsAt(1), nameWidthAt(1));
     const combined = `${left}${" ".repeat(
-      Math.max(0, columnWidth - stripVTControlCharacters(left).length)
+      Math.max(0, columnWidth - plainWidth(left))
     )}${GROUP_SEPARATOR}${right}`;
-    return stripVTControlCharacters(combined).length <= 120
-      ? [combined]
-      : [left, right];
+    return plainWidth(combined) <= 120 ? [combined] : [left, right];
   });
 };
 
@@ -669,30 +762,41 @@ const renderStatusline = (
 ) => {
   const now = Date.now();
   const nativeRate = renderRateLimits(record(input.rate_limits), now);
-  const addonLine = ({ line, fetchedAt }: ProviderLine) =>
-    fetchedAt !== null && now - fetchedAt > staleUsageMs
-      ? `${line} ${DIM}· cached ${new Date(fetchedAt).toISOString().slice(0, 16).replace("T", " ")} UTC${RESET}`
-      : line;
   const primaryIndex = nativeRate.length
     ? -1
     : addonResults.findIndex((result) => result.primary);
-  let primary = "";
-  if (nativeRate.length > 0) {
-    primary = `${PROVIDER}Claude${RESET}  ${nativeRate.join(SEPARATOR)}`;
-  } else if (primaryIndex >= 0) {
-    primary = addonLine(addonResults[primaryIndex]);
-  }
   return [
-    [renderHeader(input, branch), renderTokens(input)]
+    [renderHeader(input, branch), renderTokens(input), durationText(input)]
       .filter(Boolean)
       .join(SEPARATOR),
     ...packProviderRows(
       [
-        primary,
+        { fetchedAt: null, metrics: nativeRate, name: "Claude" },
         ...addonResults
           .filter((_, index) => index !== primaryIndex)
-          .map(addonLine)
-      ].filter(Boolean)
+          .flatMap(({ fetchedAt, rows: providerRows }) =>
+            providerRows.map((row) => ({ ...row, fetchedAt }))
+          )
+      ]
+        .filter(({ metrics }) => metrics.length > 0)
+        .map(({ fetchedAt, metrics, name }) => ({
+          draw: (cells: ProviderCell[], nameWidth: number) =>
+            `${PROVIDER}${name.padEnd(nameWidth)}${RESET} ${metrics
+              .map((metric, index) =>
+                renderMetric(metric, cells[index] ?? NO_PAD, index > 0)
+              )
+              .join(SEPARATOR)}${
+              fetchedAt !== null && now - fetchedAt > staleUsageMs
+                ? ` ${DIM}· cached ${new Date(fetchedAt).toISOString().slice(0, 16).replace("T", " ")} UTC${RESET}`
+                : ""
+            }`,
+          metrics,
+          name,
+          sizes: metrics.map((metric) => {
+            const { label, tail, value } = metricParts(metric);
+            return [label.length, value.length, tail.length];
+          })
+        }))
     )
   ];
 };
@@ -793,7 +897,7 @@ const main = async () => {
     }
     const rows = renderStatusline(
       input,
-      results.filter(({ line }) => line.length > 0),
+      results.filter(({ rows: lines }) => lines.length > 0),
       branch
     );
     process.stdout.write(`${rows.join("\n")}\n`);
