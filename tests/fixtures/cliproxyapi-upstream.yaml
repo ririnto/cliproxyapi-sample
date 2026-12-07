@@ -1,0 +1,45 @@
+server:
+  host: ""
+
+access:
+  api-keys:
+    - "your-api-key-1"
+    - "your-api-key-2"
+    - "your-api-key-3"
+
+routing:
+  session-affinity: false # default: false
+  session-affinity-ttl: "1h"
+  cooldown:
+    disable-cooling: false
+
+requests:
+  nonstream-keepalive-interval: 0
+  #   send-keepalive-before-ft: false # Default: false. When true and keepalive-seconds > 0, send SSE heartbeats before the first token.
+  #         - 'input.#(type=="additional_tools")#.tools.#(name=="functions")#.tools.#(name=="apply_patch")#'
+
+client:
+  codex:
+    optimize-multi-agent-v2: false
+
+upstream:
+  claude:
+    tool-search: false
+#         - name: "kimi-k2.5"
+#           alias: "claude-opus-4.66"
+
+oauth:
+  #       alias: "sample-latest"
+  #       max-context-length: 1048576
+  #     - "devin/swe-2-flash" # match Devin model IDs before aliases and auth prefixes
+
+multimedia:
+  disable-image-generation: false
+
+observability:
+  logs:
+    logging-to-file: false
+    logs-max-total-size-mb: 0
+    request-log: false
+  usage:
+    usage-statistics-enabled: false

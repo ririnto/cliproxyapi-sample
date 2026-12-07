@@ -316,7 +316,7 @@ Codex CLI를 재시작한다.
 | --- | --- | --- |
 | Codex에서 표시하는 모델과 컨텍스트 상한 | [Codex override](.codex/model_catalog.override.yaml) | `pnpm generate:model-catalog` |
 | 프록시 라우트, 모델, 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:cliproxyapi` |
-| 프록시 공통 설정과 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:cliproxyapi` |
+| 프록시 공통 설정, Codex 모델 제외, 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:cliproxyapi` |
 
 `pnpm generate`는 프록시 샘플, Codex 카탈로그, pstack 에이전트 파일을 갱신한다.
 프록시와 Codex 카탈로그 생성기는 각각 공식 Codex 카탈로그와 자체 YAML 설정을 읽는다.
@@ -326,14 +326,14 @@ Codex CLI를 재시작한다.
 ### 모델 설정
 
 - Codex override는 같은 slug의 필드만 덮어쓰며 새 모델은 공식 카탈로그의 첫 모델을 바탕으로 추가한다.
-- `excluded-models`에는 생성 결과에서 제거할 공식 카탈로그의 slug를 정확히 적는다.
+- 특정 모델을 제거하려면 `excluded-models`에 공식 카탈로그의 slug를 적는다.
 - 생성기는 재정의와 표시 여부를 계산한 뒤 목록에 있는 모델을 제거하므로 같은 slug의 재정의보다 제외가 우선한다.
 - `excluded-models`에 공식 카탈로그에 없는 slug가 있으면 생성이 실패한다.
 - 빈 목록 `excluded-models: []`은 기존 생성 결과를 그대로 둔다.
 - 업그레이드가 있는 항목과 같은 GPT 계열의 이전 버전은 Codex 목록에서 숨긴다.
 - Codex 카탈로그의 `defaults.context_window`는 원본과 새 모델이 상속받는 컨텍스트의 상한이다.
 - Codex override의 `models`에서 모델별로 지정한 `context_window`가 상한보다 우선한다.
-- 프록시는 공식 Codex 카탈로그에서 같은 GPT 계열에 더 높은 공개 버전이 있으면 이전 모델을 `oauth.excluded-models.codex`에 추가한다.
+- 프록시에서 제외할 Codex 모델의 정확한 ID는 `cliproxyapi/config.overrides.yaml`의 `oauth.excluded-models.codex`에 적는다.
 - 프록시 라우트는 모델별 `context_window`를 사용하고, 생략하면 프록시의 `defaults.context_window`를 사용한다.
 - 같은 별칭의 요청 값이 다르면 프록시 생성기는 가장 작은 값을 사용하고 경고를 출력한다.
 - 공식 카탈로그에 같은 별칭이 있으면 프록시는 원본 모델의 최대값도 적용한다.

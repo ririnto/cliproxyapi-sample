@@ -70,7 +70,7 @@ const modelVersions = (models: CatalogModel[]) => {
 };
 
 /** @param {CatalogModel[]} upstreamModels Official upstream model records. */
-const resolveUpstreamLanes = (upstreamModels: CatalogModel[]) => {
+const latestListedVersionsByLane = (upstreamModels: CatalogModel[]) => {
   const versions = modelVersions(upstreamModels);
   /** @type {Map<string, ModelVersion>} */
   const latestListedByLane = new Map<string, ModelVersion>();
@@ -86,13 +86,7 @@ const resolveUpstreamLanes = (upstreamModels: CatalogModel[]) => {
     }
   }
 
-  const excluded = [...versions.values()]
-    .filter((version) => {
-      const latest = latestListedByLane.get(version.lane);
-      return latest !== undefined && isNewer(latest, version);
-    })
-    .map(({ slug }) => slug);
-  return { excluded, latestListedByLane };
+  return latestListedByLane;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -293,7 +287,7 @@ const applyTemplate = (upstream: string) => {
  * @param {CatalogModel[]} catalog Official Codex models.
  */
 const renderConfig = (template: string, catalog: CatalogModel[]) => {
-  const { excluded, latestListedByLane } = resolveUpstreamLanes(catalog);
+  const latestListedByLane = latestListedVersionsByLane(catalog);
   const effortOrder = ["max", "xhigh", "high", "medium", "low"];
   const effortFields = {
     claude: "output_config.effort",
@@ -378,7 +372,6 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
       indent: 6,
       value: rules
     },
-    { marker: "codex-exclusions", indent: 6, value: excluded },
     { marker: "codex-context", indent: 6, value: codexContext }
   ];
   let proxy = template;

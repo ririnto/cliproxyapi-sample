@@ -160,7 +160,13 @@
   insert: |2-
       excluded-models:
         codex:
-          # @codex-exclusions
+          - gpt-5.5
+          - gpt-5.6-luna
+          - gpt-5.6-terra
+          - gpt-5.6-sol
+          - gpt-6-sol
+          - gpt-6.1-sol
+          - gpt-6-astra
         claude:
           - claude-3-5-haiku-20241022
           - claude-3-7-sonnet-20250219
