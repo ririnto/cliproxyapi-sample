@@ -1,6 +1,17 @@
 defaults:
   context_window: 292000
 
+excluded-models:
+  - gpt-5.5
+  - gpt-5.6-luna
+  - gpt-5.6-terra
+  - gpt-5.6-sol
+  - gpt-6-sol
+  - gpt-6.1-sol
+  - gpt-6-astra
+  - gpt-daybreak-blue-latest
+  - gpt-daybreak-red-latest
+
 models:
   - slug: glm-5.4
     context_window: 292000
