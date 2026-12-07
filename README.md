@@ -220,14 +220,22 @@ Codex 사용자 디렉터리에 비어 있지 않은 `AGENTS.override.md`가 있
 ```sh
 dest="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 mkdir -p "$dest/statusline"
-cp .claude/statusline.ts .claude/subagent-statusline.ts "$dest/"
+cp .claude/statusline.ts "$dest/"
 cp .claude/statusline/*.ts .claude/statusline/providers.json "$dest/statusline/"
 ```
 
 다음 항목을 사용자 [`settings.json`](.claude/settings.json)에 병합한다.
 
 - `statusLine`
-- `subagentStatusLine`
+
+`subagent-row` mod는 하위 에이전트 행에 컨텍스트 막대와 경과 시간을 그린다.
+Claude Code는 `.claude/skills/` 바로 아래의 plugin 폴더를 이 저장소의 세션에서마다 읽는다.
+다른 저장소에서도 쓰려면 사용자 `skills` 폴더로 복사한다. 사용자 사본이 있으면 이 저장소에서는 사용자 사본이 우선한다.
+
+```sh
+mkdir -p "$HOME/.claude/skills"
+cp -R .claude/skills/subagent-row "$HOME/.claude/skills/"
+```
 
 Claude Code를 재시작한다.
 
@@ -265,7 +273,7 @@ Codex는 사용량 SQLite를 WAL 모드로 전환하고 읽기 전용 연결로 
 별도 프로세스가 캐시 갱신을 이어가므로 Codex를 닫아도 이미 시작한 갱신은 저장할 수 있다.
 갱신 프로세스는 SQLite 쓰기 잠금과 갱신 권한이 풀리기를 최대 2분 동안 기다린다.
 30분이 지난 사용량에는 조회 시각을 UTC로 표시한다.
-기존 설치를 갱신할 때는 두 상태줄과 `statusline/`의 모듈을 함께 다시 복사한다.
+기존 설치 갱신할 때는 두 상태줄과 `statusline/`의 모듈을 함께 다시 복사한다.
 
 다음 설정은 사용자 [`config.toml`](.codex/config.toml)에 병합한다.
 `CODEX_HOME`이 지정되어 있지 않으면 `$HOME/.codex`를 사용한다.
@@ -347,12 +355,4 @@ pnpm install --frozen-lockfile
 pnpm pre-push
 ```
 
-`pnpm pre-push`는 Markdown 검사와 규칙 테스트, TypeScript 스크립트 확장자 검사, Ultracite, 상태줄 테스트를 실행한다.
-재사용 키에는 환경 변수의 이름과 값, Git 설정, 추적 파일의 경로와 일반 파일의 모드 및 내용 또는 심볼릭 링크의 대상 문자열이 들어간다.
-설치된 의존성은 경로, 메타데이터, 심볼릭 링크의 대상 문자열을 비교하며 Node.js와 pnpm 실행 파일은 메타데이터를 비교한다.
-임시 경로가 디렉터리가 아니거나 상태를 읽을 수 없으면 전체 검사를 실행한다.
-키에는 임시 디렉터리의 경로, 장치, inode, 모드와 소유자가 들어가며, 디렉터리의 내용과 타임스탬프는 제외한다.
-설치된 의존성과 실행 파일의 내용, 별도로 읽지 않는 외부 경로의 상태, ACL과 디스크 여유 공간은 키에서 제외한다.
-Git이 무시하는 `.husky/_/` 생성 파일은 작업 트리 검사에서 허용되며 재사용 키에 포함되지 않는다.
-저장된 검사 결과를 건너뛰고 모든 검사를 다시 실행하려면 `CI=1 pnpm pre-push`를 사용한다.
 [CI](.github/workflows/checks.yml)는 잠금 파일대로 의존성을 설치한 뒤 같은 명령을 실행한다.

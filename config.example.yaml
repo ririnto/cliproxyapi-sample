@@ -105,7 +105,8 @@ server:
     # auth-required: true               # Advertise auth=1 (credentials required)
 
   # Local persistent KV store settings (bbolt) and global cache retention defaults.
-  # Local bbolt persistence (disabled/path) is ignored when Home mode is enabled.
+  # Local bbolt settings (disabled/path/sync-mode/sync-interval/ttl-refresh-threshold)
+  # are ignored when Home mode is enabled.
   kv-store:
     # Disable local bbolt KV persistence and fall back to in-memory maps (default: false).
     disabled: false
@@ -115,6 +116,18 @@ server:
     # (Go duration string with whole-second precision, minimum "1s", e.g. "24h", "168h", "720h"; default: "168h").
     # Applies to both persistent KV (local bbolt / Home KV) and in-memory fallback.
     thought-signature-ttl: "168h"
+    # Disk synchronization mode for local bbolt writes (default: "sync"):
+    # - "sync": commit each write via its own fsync'd db.Update (strictest durability, highest fsync rate).
+    # - "batch": coalesce concurrent writes via fsync'd db.Batch (crash-safe durability, fewer fsyncs under concurrency).
+    # - "periodic": open bbolt with NoSync/NoFreelistSync, flush dirty writes via db.Sync every sync-interval
+    #   and on graceful shutdown (lowest fsync/CoW write amplification; abrupt host crash/power loss may require deleting kv.db).
+    sync-mode: "sync"
+    # Periodic db.Sync interval when sync-mode is "periodic" (Go duration string, minimum "100ms"; default: "5s").
+    sync-interval: "5s"
+    # Skip redundant sliding-TTL rewrites (KVExpire and same-value CAS lease renewals) in local bbolt while
+    # remaining TTL is at or above this fraction of the requested TTL.
+    # Range: 0 (default: disabled, refresh on every hit) or (0, 1) (e.g. 0.5 skips rewrites until < 50% TTL remains).
+    ttl-refresh-threshold: 0
 
 # Management API settings
 management:
@@ -278,7 +291,6 @@ routing:
   cooldown:
     # When true, disable auth/model cooldown scheduling globally (prevents blackout windows after failure states).
     # A credential/provider disable-cooling value, when present, overrides this global value.
-    # disable-cooling: false
     disable-cooling: true
 
     # When true, persist per-auth cooldown status as .cds files next to auth files.
@@ -461,57 +473,55 @@ requests:
           output_config.effort: high
       - models:
           - name: mistral-large-4
-            protocol: codex
             match:
-              - reasoning.effort: max
+              - reasoning_effort: max
         params:
-          reasoning.effort: high
+          reasoning_effort: high
       - models:
           - name: zai-glm-5-4
-            protocol: codex
             match:
-              - reasoning.effort: xhigh
+              - reasoning_effort: xhigh
           - name: zai-glm-5-3-flash
-            protocol: codex
             match:
-              - reasoning.effort: xhigh
+              - reasoning_effort: xhigh
           - name: deepseek-v4-1-flash-1017
-            protocol: codex
             match:
-              - reasoning.effort: xhigh
+              - reasoning_effort: xhigh
         params:
-          reasoning.effort: max
+          reasoning_effort: max
       - models:
           - name: mistral-large-4
-            protocol: codex
             match:
-              - reasoning.effort: xhigh
+              - reasoning_effort: xhigh
         params:
-          reasoning.effort: high
+          reasoning_effort: high
       - models:
           - name: zai-glm-5-4
-            protocol: codex
             match:
-              - reasoning.effort: medium
+              - reasoning_effort: medium
           - name: zai-glm-5-3-flash
-            protocol: codex
             match:
-              - reasoning.effort: medium
+              - reasoning_effort: medium
           - name: deepseek-v4-1-flash-1017
-            protocol: codex
             match:
-              - reasoning.effort: medium
+              - reasoning_effort: medium
         params:
-          reasoning.effort: high
+          reasoning_effort: high
       - models:
           - name: zai-glm-*
-            protocol: codex
           - name: deepseek-v4-1-flash-1017
-            protocol: codex
           - name: mistral-large-4
-            protocol: codex
         params:
           metadata.call_source: vibe_code
+      - models:
+          - name: copilot/mai-code-2
+            match:
+              - reasoning.context: all_turns
+          - name: copilot/mai-code-2-flash
+            match:
+              - reasoning.context: all_turns
+        params:
+          reasoning.context: current_turn
     filter:
       - models:
           - name: github_copilot/gpt-*
@@ -536,16 +546,11 @@ requests:
           - 'input.#(type=="compaction" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"smry_*")#'
       - models:
           - name: zai-glm-*
-            protocol: codex
           - name: deepseek-v4-1-flash-1017
-            protocol: codex
           - name: mistral-large-4
-            protocol: codex
         params:
-          - access_programs
-          - reasoning.summary
+          - 'messages.#(role=="assistant")#.reasoning_content'
           - 'tools.#(type=="web_search")#'
-          - 'input.#(type=="reasoning" && encrypted_content%"?*")#.encrypted_content'
 
 # Client-facing compatibility settings apply to both OAuth and API-key routes.
 client:
@@ -681,7 +686,8 @@ upstream:
     # model catalog advertises supports_search_tool for a Claude model only when every
     # credential serving it supports native tool search.
     # Default false keeps the translation and catalog behavior that predate tool_search support.
-    tool-search: false
+    # tool-search: false
+    tool-search: true
 
     # When true, inject Anthropic server-side refusal fallbacks on cloaked Claude requests
     # when the request body does not already specify fallbacks (claude-opus-5-5 -> claude-opus-4-8,
@@ -1230,7 +1236,7 @@ upstream:
 api-keys:
   claude:
     - name: zai
-      priority: 2
+      priority: 1
       base-url: https://api.z.ai/api/anthropic
       keys:
         - api-key: __ZAI_API_KEY__
@@ -1259,7 +1265,7 @@ api-keys:
               - high
               - medium
               - low
-  codex:
+  openai-compatibility:
     - name: mistral
       base-url: https://api.mistral.ai/v1
       keys:

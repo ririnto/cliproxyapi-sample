@@ -24,6 +24,8 @@ const isFiniteNumber = (value: unknown): value is number =>
 
 const MAX_STALE_MS = 5 * 60_000;
 const DEFAULT_USAGE_CACHE_TTL_MS = 30_000;
+const MAX_FAILURE_BACKOFF_STEPS = 5;
+const FAILURE_BACKOFF_JITTER = 0.2;
 const REFRESH_LEASE_MS = 15_000;
 const REFRESH_DEADLINE_MS = 9000;
 const PUBLISH_WAIT_MS = 40;
@@ -127,9 +129,27 @@ const schema = `
     next_attempt_at REAL NOT NULL,
     snapshot TEXT,
     lease_token TEXT,
-    lease_until INTEGER NOT NULL
+    lease_until INTEGER NOT NULL,
+    failures INTEGER NOT NULL DEFAULT 0
   ) STRICT
 `;
+
+/**
+ * @param {DatabaseSync} db Shared usage database opened for a claim.
+ */
+const migrate = (db: DatabaseSync) => {
+  const columns = db.prepare("PRAGMA table_info(usage)").all();
+  if (!columns.some(({ name }) => name === "failures")) {
+    db.exec("ALTER TABLE usage ADD COLUMN failures INTEGER NOT NULL DEFAULT 0");
+  }
+};
+
+/** Milliseconds of backoff after consecutive failed refreshes, with jitter. */
+const failureDelay = (ttl: number, failures: number) => {
+  const steps = Math.min(Math.max(0, failures - 1), MAX_FAILURE_BACKOFF_STEPS);
+  const spread = 1 + (Math.random() * 2 - 1) * FAILURE_BACKOFF_JITTER;
+  return ttl * 2 ** steps * spread;
+};
 
 /**
  * @param {DatabaseSync} db Shared usage database.
@@ -138,7 +158,7 @@ const schema = `
 const readRow = (db: DatabaseSync, key: string) =>
   db
     .prepare(
-      "SELECT fetched_at, next_attempt_at, snapshot, lease_until FROM usage WHERE cache_key = ?"
+      "SELECT fetched_at, next_attempt_at, snapshot, lease_until, failures FROM usage WHERE cache_key = ?"
     )
     .get(key);
 
@@ -339,6 +359,7 @@ const claimRefresh = (
   try {
     store.use("claim", (db) => {
       db.exec(schema);
+      migrate(db);
       row = readRow(db, key);
       if (
         codex &&
@@ -412,13 +433,15 @@ const finishRefresh = (
           snapshot = COALESCE(?, snapshot),
           next_attempt_at = MAX(next_attempt_at, ?),
           lease_token = NULL,
-          lease_until = 0
+          lease_until = 0,
+          failures = CASE WHEN ? THEN failures + 1 ELSE 0 END
         WHERE cache_key = ? AND lease_token = ? AND (lease_until > ? OR ?)
       `)
         .run(
           snapshot === null ? null : now,
           encoded,
           nextAttemptAt,
+          Number(snapshot === null),
           key,
           token,
           Date.now(),
@@ -579,7 +602,10 @@ export const createUsageCache =
     if (prior.claimed) {
       const { snapshot, retryAt } = await fetchUsage(options, fetchSnapshot);
       const fetchedAt = nowValue(options.now);
-      const nextAttemptAt = Math.max(fetchedAt + ttl, retryAt);
+      const nextAttemptAt = Math.max(
+        fetchedAt + failureDelay(ttl, Number(prior.row?.failures ?? 0)),
+        retryAt
+      );
       const result = await retryBusy(
         () =>
           finishRefresh(

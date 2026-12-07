@@ -7,7 +7,7 @@ sources:
 routes:
   claude:
     zai:
-      priority: 2
+      priority: 1
       base-url: https://api.z.ai/api/anthropic
       models:
         - alias: glm-5.4
@@ -25,7 +25,7 @@ routes:
             <<: *low-high-max
       keys:
         - api-key: __ZAI_API_KEY__
-  codex:
+  openai-compatibility:
     mistral:
       base-url: https://api.mistral.ai/v1
       models:
