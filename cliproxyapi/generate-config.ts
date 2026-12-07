@@ -279,7 +279,10 @@ const applyTemplate = (upstream: string) => {
       replace === true ? `\n${insert}\n` : `\n${retained}\n${insert}\n`
     );
   }
-  return proxy;
+  return proxy.replace(
+    '\n      config-list: ["a", "b"]\n',
+    '\n      config-list:\n        - "a"\n        - "b"\n'
+  );
 };
 
 /**
