@@ -326,6 +326,10 @@ Codex CLI를 재시작한다.
 ### 모델 설정
 
 - Codex override는 같은 slug의 필드만 덮어쓰며 새 모델은 공식 카탈로그의 첫 모델을 바탕으로 추가한다.
+- `excluded-models`에는 생성 결과에서 제거할 공식 카탈로그의 slug를 정확히 적는다.
+- 생성기는 재정의와 표시 여부를 계산한 뒤 목록에 있는 모델을 제거하므로 같은 slug의 재정의보다 제외가 우선한다.
+- `excluded-models`에 공식 카탈로그에 없는 slug가 있으면 생성이 실패한다.
+- 빈 목록 `excluded-models: []`은 기존 생성 결과를 그대로 둔다.
 - 업그레이드가 있는 항목과 같은 GPT 계열의 이전 버전은 Codex 목록에서 숨긴다.
 - Codex 카탈로그의 `defaults.context_window`는 원본과 새 모델이 상속받는 컨텍스트의 상한이다.
 - Codex override의 `models`에서 모델별로 지정한 `context_window`가 상한보다 우선한다.
@@ -336,6 +340,8 @@ Codex CLI를 재시작한다.
 - `efforts`는 지원하는 값을 낮은 값부터 적는다.
 - 반복되는 `efforts`와 `supported_reasoning_levels` 목록은 각 필드 안에서 `<<: &이름`으로 정의하고 `<<: *이름`으로 재사용한다.
 - 공급자 라우트 키에는 샘플 값만 두고 실제 키는 설치한 설정에 넣는다.
+
+다른 저장소로 생성기와 테스트를 옮기려면 [Codex 카탈로그 생성기 복사 가이드](docs/copy-model-catalog.md)를 참고한다.
 
 ### 프록시 재정의
 
@@ -352,6 +358,7 @@ Codex CLI를 재시작한다.
 
 ```sh
 pnpm install --frozen-lockfile
+node --test tests/model-catalog.test.ts
 pnpm pre-push
 ```
 

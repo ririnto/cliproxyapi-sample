@@ -136,17 +136,39 @@ const readDefaults = (defaults: unknown) => {
   });
 };
 
+const readExcludedSlugs = (
+  excludedModels: unknown,
+  upstreamSlugs: ReadonlySet<string>
+) => {
+  if (
+    !Array.isArray(excludedModels) ||
+    !excludedModels.every((slug: unknown) => typeof slug === "string")
+  ) {
+    throw new TypeError("Expected excluded-models to be a list of model slugs");
+  }
+  const excludedSlugs = new Set(excludedModels);
+  for (const slug of excludedSlugs) {
+    if (!upstreamSlugs.has(slug)) {
+      throw new Error(`Unknown base model in excluded-models: ${slug}`);
+    }
+  }
+  return excludedSlugs;
+};
+
 const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
   if (!isRecord(catalogOverrides)) {
     throw new TypeError("Expected a model catalog override mapping");
   }
-  const { defaults = {} } = catalogOverrides;
+  const { defaults = {}, "excluded-models": excludedModels = [] } =
+    catalogOverrides;
   const applyDefaults = readDefaults(defaults);
   const overrideModels = parseModels(catalogOverrides);
   const overridesBySlug = new Map(
     overrideModels.map((model) => [model.slug, model])
   );
   const upstreamModels = parseModels(source);
+  const upstreamSlugs = new Set(upstreamModels.map(({ slug }) => slug));
+  const excludedSlugs = readExcludedSlugs(excludedModels, upstreamSlugs);
   const [template] = upstreamModels;
   if (template === undefined) {
     throw new Error("Official Codex catalog requires at least one model");
@@ -166,7 +188,6 @@ const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
       }
     }
   }
-  const upstreamSlugs = new Set(upstreamModels.map(({ slug }) => slug));
   const lastPriority = upstreamModels.at(-1)?.priority;
   if (typeof lastPriority !== "number" || !Number.isSafeInteger(lastPriority)) {
     throw new TypeError("Invalid final upstream model priority");
@@ -196,7 +217,7 @@ const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
       latestByLane.set(version.lane, version);
     }
   }
-  return originalModels.map((base) => {
+  const models = originalModels.map((base) => {
     const { slug, supported_reasoning_levels: levels } = base;
     const version = versions.get(slug);
     const latest = version && latestByLane.get(version.lane);
@@ -218,6 +239,7 @@ const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
         : {})
     };
   });
+  return models.filter(({ slug }) => !excludedSlugs.has(slug));
 };
 
 const check = process.argv.at(-1) === "--check";
