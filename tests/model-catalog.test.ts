@@ -24,6 +24,14 @@ const codexExclusions = [
   "gpt-6.1-sol",
   "gpt-6-astra"
 ];
+const unlistedModels = [
+  "gpt-5-astra",
+  "gpt-6.2-astra",
+  "gpt-6.3-astra",
+  "gpt-6-luna",
+  "gpt-6.1-terra",
+  "gpt-6.2-sol"
+];
 
 const withCatalog = (run: (staging: string) => void) => {
   using staging = fs.mkdtempDisposableSync(
@@ -98,19 +106,11 @@ await test("changes the omitted model when only the exclusion list changes", () 
 
 await test("excludes the configured exact IDs and keeps unlisted IDs", () => {
   withCatalog((staging) => {
-    const allowed = [
-      "gpt-5-astra",
-      "gpt-6.2-astra",
-      "gpt-6.3-astra",
-      "gpt-6-luna",
-      "gpt-6.1-terra",
-      "gpt-6.2-sol"
-    ];
     const sourceSlugs = [
       ...codexExclusions,
       "gpt-daybreak-blue-latest",
       "gpt-daybreak-red-latest",
-      ...allowed
+      ...unlistedModels
     ];
     const result = generate(
       staging,
@@ -134,14 +134,57 @@ await test("excludes the configured exact IDs and keeps unlisted IDs", () => {
           return slug;
         })
         .filter((slug) => sourceSlugs.includes(slug)),
-      allowed
+      unlistedModels
     );
   });
 });
 
-await test("lists the configured exact Codex IDs in the proxy sample", () => {
+await test("generates exactly the configured proxy exclusions with a newer astra", () => {
+  using staging = fs.mkdtempDisposableSync(
+    path.join(root, ".model-catalog-test-")
+  );
+  fs.cpSync(
+    path.join(root, "cliproxyapi"),
+    path.join(staging.path, "cliproxyapi"),
+    {
+      recursive: true
+    }
+  );
+  const template = fs.readFileSync(
+    new URL("fixtures/cliproxyapi-upstream.yaml", import.meta.url),
+    "utf-8"
+  );
+  const serveTemplate = `
+    import assert from "node:assert/strict";
+    globalThis.fetch = async (url) => {
+      assert.equal(url, "https://raw.githubusercontent.com/router-for-me/CLIProxyAPI/refs/heads/main/config.example.yaml");
+      return new Response(${JSON.stringify(template)});
+    };
+  `;
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      `data:text/javascript,${encodeURIComponent(serveTemplate)}`,
+      "cliproxyapi/generate-config.ts",
+      "-"
+    ],
+    {
+      cwd: staging.path,
+      encoding: "utf-8",
+      env: { ...process.env, TMPDIR: staging.path },
+      input: JSON.stringify({
+        models: [...codexExclusions, ...unlistedModels].map((slug) => ({
+          slug,
+          visibility: "list",
+          context_window: 100_000
+        }))
+      })
+    }
+  );
+  assert.equal(result.status, 0, result.stderr);
   const sample = parseDocument(
-    fs.readFileSync(path.join(root, "config.example.yaml"), "utf-8")
+    fs.readFileSync(path.join(staging.path, "config.example.yaml"), "utf-8")
   );
   const exclusions = sample.getIn(["oauth", "excluded-models", "codex"]);
   assert.ok(isSeq(exclusions));
