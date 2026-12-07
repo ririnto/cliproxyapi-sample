@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import { isMap, isSeq, parseDocument } from "yaml";
+
 const root = path.resolve(import.meta.dirname, "..");
 const base = {
   models: [
@@ -13,6 +15,15 @@ const base = {
   ]
 };
 const baseCatalog = `${JSON.stringify(base, null, 2)}\n`;
+const codexExclusions = [
+  "gpt-5.5",
+  "gpt-5.6-luna",
+  "gpt-5.6-terra",
+  "gpt-5.6-sol",
+  "gpt-6-sol",
+  "gpt-6.1-sol",
+  "gpt-6-astra"
+];
 
 const withCatalog = (run: (staging: string) => void) => {
   using staging = fs.mkdtempDisposableSync(
@@ -25,7 +36,11 @@ const withCatalog = (run: (staging: string) => void) => {
   run(staging.path);
 };
 
-const generate = (staging: string, overrides: string) => {
+const generate = (
+  staging: string,
+  overrides: string,
+  catalog = baseCatalog
+) => {
   fs.writeFileSync(
     path.join(staging, "model_catalog.override.yaml"),
     overrides
@@ -34,7 +49,7 @@ const generate = (staging: string, overrides: string) => {
     cwd: staging,
     encoding: "utf-8",
     env: { ...process.env, TMPDIR: staging },
-    input: baseCatalog
+    input: catalog
   });
 };
 
@@ -79,6 +94,58 @@ await test("changes the omitted model when only the exclusion list changes", () 
     const after: unknown = JSON.parse(readCatalog(staging));
     assert.deepEqual(after, { models: base.models.slice(0, 2) });
   });
+});
+
+await test("excludes the configured exact IDs and keeps unlisted IDs", () => {
+  withCatalog((staging) => {
+    const allowed = [
+      "gpt-5-astra",
+      "gpt-6.2-astra",
+      "gpt-6.3-astra",
+      "gpt-6-luna",
+      "gpt-6.1-terra",
+      "gpt-6.2-sol"
+    ];
+    const sourceSlugs = [
+      ...codexExclusions,
+      "gpt-daybreak-blue-latest",
+      "gpt-daybreak-red-latest",
+      ...allowed
+    ];
+    const result = generate(
+      staging,
+      fs.readFileSync(
+        path.join(root, ".codex", "model_catalog.override.yaml"),
+        "utf-8"
+      ),
+      JSON.stringify({
+        models: sourceSlugs.map((slug, priority) => ({ slug, priority }))
+      })
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const models = parseDocument(readCatalog(staging)).get("models");
+    assert.ok(isSeq(models));
+    assert.deepEqual(
+      models.items
+        .map((model) => {
+          assert.ok(isMap(model));
+          const slug = model.get("slug");
+          assert.ok(typeof slug === "string");
+          return slug;
+        })
+        .filter((slug) => sourceSlugs.includes(slug)),
+      allowed
+    );
+  });
+});
+
+await test("lists the configured exact Codex IDs in the proxy sample", () => {
+  const sample = parseDocument(
+    fs.readFileSync(path.join(root, "config.example.yaml"), "utf-8")
+  );
+  const exclusions = sample.getIn(["oauth", "excluded-models", "codex"]);
+  assert.ok(isSeq(exclusions));
+  assert.deepEqual(exclusions.toJSON(), codexExclusions);
 });
 
 await test("omits a base model even when the overrides name it", () => {
