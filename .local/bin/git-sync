@@ -35,13 +35,16 @@ def sync_repo(
     repo_locks: defaultdict[tuple[int, int], threading.Lock],
     repo_locks_guard: threading.Lock,
 ) -> Result:
-    def git(*args: str, capture: bool = False) -> tuple[int, str]:
+    def git(
+        *args: str, capture: bool = False, env: dict[str, str] | None = None
+    ) -> tuple[int, str]:
         with log.open("ab") as output:
             process = subprocess.Popen(
                 ("git", "-C", repo, *args),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE if capture else output,
                 stderr=output,
+                env=env,
                 start_new_session=os.name == "posix",
             )
             while True:
@@ -72,19 +75,49 @@ def sync_repo(
             return Result(repo, project, "FAILED", "", "", log)
         if "origin" not in remotes.split("\n"):
             return Result(repo, project, "SKIPPED (no origin)", "", "", log)
-        before_code, before = git("rev-parse", "--verify", "-q", "HEAD", capture=True)
+        before_code, head = git(
+            "rev-parse", "--git-path", "FETCH_HEAD", "--verify", "-q", "HEAD", capture=True
+        )
+        fetch_head, _, before = head.rpartition("\n")
         if before_code:
             before = "none"
-        for phase, command in (
-            ("FETCH", ("fetch", "--all", "--prune")),
-            ("PULL", ("pull", "--ff-only")),
-        ):
-            if stop.is_set():
-                return Result(repo, project, "FAILED", before, "", log)
-            print(f"[{phase}] {repo}", file=sys.stderr, flush=True)
-            code, _ = git(*command)
-            if code:
-                return Result(repo, project, "FAILED", before, "", log)
+        if stop.is_set():
+            return Result(repo, project, "FAILED", before, "", log)
+        print(f"[FETCH] {repo}", file=sys.stderr, flush=True)
+        if git("fetch", "--all", "--prune")[0] or stop.is_set():
+            return Result(repo, project, "FAILED", before, "", log)
+
+        print(f"[PULL] {repo}", file=sys.stderr, flush=True)
+        command = ("pull", "--ff-only")
+        env = None
+        if remotes == "origin" and not before_code and fetch_head:
+            code, settings = git(
+                "config", "--null", "--get-regexp",
+                r"^(remote\.origin\.(fetch|skipfetchall|skipdefaultupdate)"
+                r"|branch\..*\.rebase|pull\..*|submodule\.recurse|fetch\.(all|recursesubmodules))$",
+                capture=True,
+            )
+            if not code and settings == "remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*\0":
+                fetch_path = Path(repo) / fetch_head
+                try:
+                    entries = fetch_path.read_bytes().split(b"\n")
+                except OSError:
+                    entries = []
+                merge_targets = [
+                    os.fsdecode(oid)
+                    for oid, separator, fields in (entry.partition(b"\t") for entry in entries)
+                    if separator and fields.startswith(b"\t")
+                ]
+                if len(merge_targets) == 1 and not fetch_path.with_name("MERGE_HEAD").exists():
+                    code, unmerged = git("ls-files", "--unmerged", capture=True)
+                    if not code and not unmerged:
+                        code, base = git("merge-base", "HEAD", "FETCH_HEAD", capture=True)
+                        if not code and base in (before, merge_targets[0]):
+                            command = ("merge", "--ff-only", "FETCH_HEAD")
+                            env = dict(os.environ)
+                            env.setdefault("GIT_REFLOG_ACTION", "pull --ff-only")
+        if stop.is_set() or git(*command, env=env)[0]:
+            return Result(repo, project, "FAILED", before, "", log)
         code, after = git("rev-parse", "--verify", "HEAD", capture=True)
         if code:
             return Result(repo, project, "FAILED", before, "", log)
