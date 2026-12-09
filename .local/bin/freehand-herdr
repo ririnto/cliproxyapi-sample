@@ -45,7 +45,7 @@ def interactive(original, cwd, args, overrides):
                     message = json.loads(response.readline(65536))
                     if isinstance(message, dict) and "result" in message:
                         last = state
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             pass  # Reporting is optional; it must never stop a turn or answer a dialog.
 
     def update():
@@ -114,7 +114,11 @@ def main():
     launcher = which("freehand")
     if launcher:
         python = Path(launcher).resolve().with_name("python")
-        if python.is_file() and Path(sys.executable) != python:
+        if (
+            (python.parent.parent / "pyvenv.cfg").is_file()
+            and os.access(python, os.X_OK)
+            and Path(sys.prefix) != python.parent.parent
+        ):
             os.execv(python, [str(python), "-I", __file__, *sys.argv[1:]])
 
     try:
