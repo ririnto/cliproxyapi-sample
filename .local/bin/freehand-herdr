@@ -34,13 +34,16 @@ def interactive(original, cwd, args, overrides):
             params["state"] = state
         method = "pane.report_agent" if state else "pane.release_agent"
         request = {"id": "local:freehand", "method": method, "params": params}
+        # A delivered request may lose its reply. Do not suppress the next update.
+        last = object()
         try:
             with socket.socket(socket.AF_UNIX) as stream:
                 stream.settimeout(0.2)
                 stream.connect(os.environ["HERDR_SOCKET_PATH"])
                 stream.sendall(json.dumps(request).encode() + b"\n")
                 with stream.makefile("rb") as response:
-                    if "result" in json.loads(response.readline(65536)):
+                    message = json.loads(response.readline(65536))
+                    if isinstance(message, dict) and "result" in message:
                         last = state
         except (OSError, ValueError):
             pass  # Reporting is optional; it must never stop a turn or answer a dialog.
@@ -114,7 +117,13 @@ def main():
         if python.is_file() and Path(sys.executable) != python:
             os.execv(python, [str(python), "-I", __file__, *sys.argv[1:]])
 
-    from freehand import __version__, cli
+    try:
+        from freehand import __version__, cli
+    except ModuleNotFoundError as error:
+        if error.name != "freehand" or not launcher:
+            raise
+        # The console script can use a different interpreter or user site-packages.
+        os.execv(launcher, [launcher, *sys.argv[1:]])
 
     if (
         os.environ.get("HERDR_ENV") == "1"
