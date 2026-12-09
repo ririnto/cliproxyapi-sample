@@ -1,0 +1,136 @@
+#!/usr/bin/env -S python3 -I
+"""Local interactive state adapter for Freehand 0.1.4–0.1.5 / Herdr 0.9.5."""
+
+import json
+import os
+import socket
+import sys
+import threading
+import time
+from functools import partial, wraps
+from pathlib import Path
+from shutil import which
+
+
+def interactive(original, cwd, args, overrides):
+    from freehand import tui, ui
+
+    gate = threading.Lock()
+    active = {"working": 0, "blocked": 0}
+    ready = closed = False
+    last = None
+
+    def report(state):
+        nonlocal last
+        if closed or state == last:
+            return
+        params = {
+            "source": "local:freehand",
+            "agent": "freehand",
+            "pane_id": os.environ["HERDR_PANE_ID"],
+            "seq": time.time_ns(),
+        }
+        if state:
+            params["state"] = state
+        method = "pane.report_agent" if state else "pane.release_agent"
+        request = {"id": "local:freehand", "method": method, "params": params}
+        try:
+            with socket.socket(socket.AF_UNIX) as stream:
+                stream.settimeout(0.2)
+                stream.connect(os.environ["HERDR_SOCKET_PATH"])
+                stream.sendall(json.dumps(request).encode() + b"\n")
+                with stream.makefile("rb") as response:
+                    if "result" in json.loads(response.readline(65536)):
+                        last = state
+        except (OSError, ValueError):
+            pass  # Reporting is optional; it must never stop a turn or answer a dialog.
+
+    def update():
+        if active["blocked"]:
+            report("blocked")
+        elif active["working"]:
+            report("working")
+        elif ready:
+            report("idle")
+
+    def during(func, state):
+        @wraps(func)
+        def wrapped(*a, **kw):
+            with gate:
+                active[state] += 1
+                update()
+            try:
+                return func(*a, **kw)
+            finally:
+                with gate:
+                    active[state] -= 1
+                    update()
+
+        return wrapped
+
+    run = ui.Interactive.run
+
+    @wraps(run)
+    def at_prompt(*a, **kw):
+        nonlocal ready
+        with gate:
+            ready = True
+            update()
+        return run(*a, **kw)
+
+    ui.Interactive.run = at_prompt
+    ui.Interactive.send = during(ui.Interactive.send, "working")
+    tui.wait = during(tui.wait, "working")
+    tui.select = during(
+        tui.select, "blocked"
+    )  # Includes folder trust and confirmations.
+    tui.ask = during(
+        tui.ask, "blocked"
+    )  # Also covers secret input; no contents are reported.
+    try:
+        return original(cwd, args, overrides)
+    finally:
+        with gate:
+            report(None)
+            closed = True
+
+
+def foreground():
+    try:
+        return (
+            sys.stdin.isatty()
+            and sys.stdout.isatty()
+            and os.tcgetpgrp(0) == os.getpgrp()
+        )
+    except OSError:
+        return False
+
+
+def main():
+    # uv and pipx expose the Freehand console script via a symlink into its venv.
+    launcher = which("freehand")
+    if launcher:
+        python = Path(launcher).resolve().with_name("python")
+        if python.is_file() and Path(sys.executable) != python:
+            os.execv(python, [str(python), "-I", __file__, *sys.argv[1:]])
+
+    from freehand import __version__, cli
+
+    if (
+        os.environ.get("HERDR_ENV") == "1"
+        and os.environ.get("HERDR_PANE_ID")
+        and os.environ.get("HERDR_SOCKET_PATH")
+        and foreground()
+    ):
+        if __version__ in ("0.1.4", "0.1.5"):
+            cli.run_interactive = partial(interactive, cli.run_interactive)
+        else:
+            print(
+                "freehand-herdr: untested Freehand version; running without the local adapter.",
+                file=sys.stderr,
+            )
+    return cli.main()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

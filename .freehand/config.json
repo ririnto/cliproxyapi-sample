@@ -1,0 +1,161 @@
+{
+  "connections": {
+    "responses": {
+      "name": "Responses",
+      "config": {
+        "provider": "openai-responses",
+        "api_base": "http://127.0.0.1:8317/v1",
+        "auth": "none",
+        "api_key_env": "API_KEY",
+        "model": "gpt-6.2-sol",
+        "reasoning_effort": "high",
+        "model_options": {
+          "gpt-6.2-sol": {
+            "context_window": 272000,
+            "reasoning_effort": "high"
+          },
+          "gpt-6.2-astra": {
+            "context_window": 272000,
+            "reasoning_effort": "xhigh"
+          },
+          "mai-code-2": {
+            "context_window": 372000,
+            "reasoning_effort": "medium"
+          }
+        }
+      },
+      "models": ["gpt-6.2-sol", "gpt-6.2-astra", "mai-code-2"]
+    },
+    "chat-completions": {
+      "name": "Chat Completions",
+      "config": {
+        "provider": "openai-chat",
+        "api_base": "http://127.0.0.1:8317/v1",
+        "auth": "none",
+        "api_key_env": "API_KEY",
+        "model": "gemini-4-neon",
+        "reasoning_effort": "high",
+        "model_options": {
+          "gemini-4-neon": {
+            "context_window": 372000,
+            "reasoning_effort": "high"
+          },
+          "grok-4.7": {
+            "context_window": 372000,
+            "reasoning_effort": "high"
+          },
+          "kimi-k3": {
+            "context_window": 372000,
+            "reasoning_effort": "high"
+          }
+        }
+      },
+      "models": ["gemini-4-neon", "grok-4.7", "kimi-k3"]
+    },
+    "messages": {
+      "name": "Messages",
+      "config": {
+        "provider": "anthropic",
+        "api_base": "http://127.0.0.1:8317",
+        "auth": "api_key",
+        "api_key_env": "API_KEY",
+        "model": "glm-5.4",
+        "reasoning_effort": "max",
+        "model_options": {
+          "claude-opus-5-5": {
+            "context_window": 372000,
+            "reasoning_effort": "high"
+          },
+          "claude-fable-5-2": {
+            "context_window": 372000,
+            "reasoning_effort": "high"
+          },
+          "glm-5.4": {
+            "context_window": 372000,
+            "reasoning_effort": "max"
+          }
+        }
+      },
+      "models": ["claude-opus-5-5", "claude-fable-5-2", "glm-5.4"]
+    }
+  },
+  "active_connection": "responses",
+  "provider": "openai-responses",
+  "api_base": "http://127.0.0.1:8317/v1",
+  "auth": "none",
+  "api_key_env": "API_KEY",
+  "model": "gpt-6.2-sol",
+  "reasoning_effort": "high",
+  "model_options": {
+    "gpt-6.2-sol": {
+      "context_window": 272000,
+      "reasoning_effort": "high"
+    },
+    "gpt-6.2-astra": {
+      "context_window": 272000,
+      "reasoning_effort": "xhigh"
+    },
+    "mai-code-2": {
+      "context_window": 372000,
+      "reasoning_effort": "medium"
+    }
+  },
+  "compaction": {
+    "enabled": true
+  },
+  "mcp_servers": {
+    "agent-desktop": {
+      "command": "bun",
+      "args": [
+        "--no-env-file",
+        "repl",
+        "-e",
+        "const installed = Bun.which('agent-desktop');\nconst command = installed ? [installed, 'mcp'] : [Bun.which('bun') ?? process.execPath, 'x', 'agent-desktop', 'mcp'];\nif (process.platform !== 'win32' && typeof process.execve === 'function') {\n  process.execve(command[0], command);\n}\nprocess.exit(await Bun.spawn(command, { stdio: ['inherit', 'inherit', 'inherit'] }).exited);"
+      ],
+      "env": {
+        "NODE_USE_SYSTEM_CA": "1"
+      }
+    },
+    "agent-browser": {
+      "command": "bun",
+      "args": [
+        "--env-file=",
+        "-e",
+        "const executable = Bun.which('agent-browser');\nconst child = Bun.spawn(\n  executable ? [executable, 'mcp'] : ['bun', 'x', 'agent-browser', 'mcp'],\n  { stdio: ['inherit', 'inherit', 'inherit'] },\n);\nprocess.exitCode = await child.exited;\nif (child.signalCode) {\n  process.kill(process.pid, child.signalCode);\n}"
+      ],
+      "env": {
+        "NODE_USE_SYSTEM_CA": "1"
+      }
+    },
+    "ddgs": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "set -- \"$(unset -f ddgs; command -v ddgs)\"; if [ -f \"$1\" ] && [ -x \"$1\" ]; then exec \"$1\" mcp; else exec uvx --from 'ddgs[mcp]' --with pip-system-certs ddgs mcp; fi"
+      ],
+      "env": {
+        "UV_SYSTEM_CERTS": "true"
+      }
+    },
+    "context7": {
+      "url": "https://mcp.context7.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${CONTEXT7_API_KEY}"
+      }
+    },
+    "rea": {
+      "command": "npx",
+      "args": ["-y", "rea-agents@7.0.0", "mcp"]
+    },
+    "codegraph": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "if codegraph_path=$(\n  if [ \"$(command -v codegraph)\" = codegraph ]; then\n    unset -f codegraph || :\n  fi\n  command -v codegraph\n); then\n  exec \"$codegraph_path\" serve --mcp\nfi\nexec bun x @colbymchenry/codegraph serve --mcp"
+      ],
+      "env": {
+        "NODE_USE_SYSTEM_CA": "1"
+      }
+    }
+  }
+}
