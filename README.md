@@ -198,6 +198,38 @@ Codex는 사용자 승인 요청을 띄우지 않으며, 실행한 명령은 사
 - [Codex 설정 참조](https://developers.openai.com/codex/config-reference/)
 - [OpenCode 권한](https://opencode.ai/docs/permissions/)
 
+## Freehand 설정 설치
+
+[Freehand 설정](.freehand/config.json)은 로컬 프록시 `127.0.0.1:8317`에 연결한다.
+사용할 모델이 프록시의 `/v1/models`에 있는지 확인한다.
+기존 설정이나 로그인 정보가 있으면 파일을 덮어쓰지 말고 필요한 항목만 병합한다.
+MCP 서버만 추가할 때는 `config.json`의 `mcp_servers` 항목만 병합한다.
+[인증 템플릿](.freehand/auth.json)의 `sk-dummy`는 예시 값이다.
+
+```sh
+freehand_dir="${FREEHAND_HOME:-$HOME/.freehand}"
+mkdir -p "$freehand_dir"
+cp -i .freehand/config.json .freehand/auth.json .freehand/AGENTS.md "$freehand_dir/"
+freehand mcp list
+```
+
+템플릿은 `agent-desktop`, `agent-browser`, `ddgs`, `context7`, `rea`, `codegraph`를 등록한다.
+로컬 서버에는 Bun과 `npx`가 필요하며 `ddgs`가 없으면 `uvx`를 사용한다.
+Context7을 사용하려면 Freehand를 실행하는 환경에 `CONTEXT7_API_KEY`를 설정한다.
+`freehand mcp tools <서버명>`으로 각 서버의 연결을 확인한다.
+
+### Herdr에서 Freehand 상태 표시
+
+[어댑터](.local/bin/freehand-herdr)를 설치한 뒤 [셸 설정](.zshrc)의 `local Freehand / Herdr` 블록을 기존 `~/.zshrc`에 한 번만 병합한다.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 .local/bin/freehand-herdr "$HOME/.local/bin/freehand-herdr"
+```
+
+새 Herdr 대화형 셸에서 `alias freehand`로 적용 여부를 확인한다.
+어댑터는 Freehand 0.1.4와 0.1.5에서 작업, 입력 대기, 유휴 상태를 표시하며, 다른 버전에서는 상태 보고 없이 Freehand를 실행한다.
+
 ## 사용자 지침과 Cursor 규칙 설치
 
 저장소 루트에서 실행한다.
