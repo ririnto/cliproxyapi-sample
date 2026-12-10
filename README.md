@@ -205,11 +205,12 @@ Codex는 사용자 승인 요청을 띄우지 않으며, 실행한 명령은 사
 기존 설정이나 로그인 정보가 있으면 파일을 덮어쓰지 말고 필요한 항목만 병합한다.
 MCP 서버만 추가할 때는 `config.json`의 `mcp_servers` 항목만 병합한다.
 [인증 템플릿](.freehand/auth.json)의 `sk-dummy`는 예시 값이다.
+[모델 단가](.freehand/models.json)는 Freehand의 사용 비용 표시에 쓰인다.
 
 ```sh
 freehand_dir="${FREEHAND_HOME:-$HOME/.freehand}"
 mkdir -p "$freehand_dir"
-cp -i .freehand/config.json .freehand/auth.json .freehand/AGENTS.md "$freehand_dir/"
+cp -i .freehand/config.json .freehand/models.json .freehand/auth.json .freehand/AGENTS.md "$freehand_dir/"
 freehand mcp list
 ```
 

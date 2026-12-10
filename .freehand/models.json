@@ -1,0 +1,207 @@
+{
+  "models": {
+    "claude-fable-5-2": {
+      "display_name": "Claude Fable 5.2",
+      "pricing": {
+        "input": 0.000008,
+        "cached_input": 0.0000002,
+        "cache_write": 0.00001,
+        "output": 0.00004
+      }
+    },
+    "claude-haiku-5-5": {
+      "display_name": "Claude Haiku 5.5",
+      "pricing": {
+        "input": 0.0000001,
+        "cached_input": 0.00000001,
+        "cache_write": 0.000000125,
+        "output": 0.0000005,
+        "long": {
+          "input": 0.0000005,
+          "cached_input": 0.00000005,
+          "cache_write": 0.000000625,
+          "output": 0.0000025
+        },
+        "long_above": 100000
+      }
+    },
+    "claude-opus-5-5": {
+      "display_name": "Claude Opus 5.5",
+      "pricing": {
+        "input": 0.000004,
+        "cached_input": 0.0000002,
+        "cache_write": 0.000005,
+        "output": 0.00002
+      }
+    },
+    "claude-sonnet-5-5": {
+      "display_name": "Claude Sonnet 5.5",
+      "pricing": {
+        "input": 0.000002,
+        "cached_input": 0.0000002,
+        "cache_write": 0.0000025,
+        "output": 0.00001
+      }
+    },
+    "deepseek-v4.1-flash": {
+      "display_name": "DeepSeek V4.1 Flash 1017",
+      "pricing": {
+        "input": 0.00000015,
+        "cached_input": 0.000000003,
+        "cache_write": 0.00000015,
+        "output": 0.0000006
+      }
+    },
+    "gemini-4-hydrogen": {
+      "display_name": "Gemini 4 Hydrogen",
+      "pricing": {
+        "input": 0.0000015,
+        "cached_input": 0.000000075,
+        "cache_write": 0.0000015,
+        "output": 0.0000075
+      }
+    },
+    "gemini-4-neon": {
+      "display_name": "Gemini 4 Neon",
+      "pricing": {
+        "input": 0.000003,
+        "cached_input": 0.00000015,
+        "cache_write": 0.000003,
+        "output": 0.000015
+      }
+    },
+    "glm-5.3-flash": {
+      "display_name": "GLM-5.3-Flash",
+      "pricing": {
+        "input": 0.00000015,
+        "cached_input": 0.00000003,
+        "output": 0.0000005
+      }
+    },
+    "glm-5.4": {
+      "display_name": "GLM-5.4",
+      "pricing": {
+        "input": 0.0000014,
+        "cached_input": 0.00000026,
+        "output": 0.0000044
+      }
+    },
+    "gpt-6-luna": {
+      "display_name": "GPT-6 Luna",
+      "pricing": {
+        "input": 0.0000001,
+        "cached_input": 0.00000001,
+        "cache_write": 0.000000125,
+        "output": 0.0000005,
+        "long": {
+          "input": 0.0000002,
+          "cached_input": 0.00000002,
+          "cache_write": 0.00000025,
+          "output": 0.00000075
+        }
+      }
+    },
+    "gpt-6.1-terra": {
+      "display_name": "GPT-6.1 Terra",
+      "pricing": {
+        "input": 0.000001,
+        "cached_input": 0.00000005,
+        "cache_write": 0.00000125,
+        "output": 0.000005,
+        "long": {
+          "input": 0.000002,
+          "cached_input": 0.0000001,
+          "cache_write": 0.0000025,
+          "output": 0.0000075
+        }
+      }
+    },
+    "gpt-6.2-astra": {
+      "display_name": "GPT-6.2 Astra",
+      "pricing": {
+        "input": 0.000008,
+        "cached_input": 0.0000004,
+        "cache_write": 0.00001,
+        "output": 0.00004,
+        "long": {
+          "input": 0.000016,
+          "cached_input": 0.0000008,
+          "cache_write": 0.00002,
+          "output": 0.00006
+        }
+      }
+    },
+    "gpt-6.2-sol": {
+      "display_name": "GPT-6.2 Sol",
+      "pricing": {
+        "input": 0.000002,
+        "cached_input": 0.0000001,
+        "cache_write": 0.0000025,
+        "output": 0.00001,
+        "long": {
+          "input": 0.000004,
+          "cached_input": 0.0000002,
+          "cache_write": 0.000005,
+          "output": 0.000015
+        }
+      }
+    },
+    "grok-4.7": {
+      "display_name": "Grok 4.7",
+      "pricing": {
+        "input": 0.000002,
+        "cached_input": 0.0000005,
+        "cache_write": 0.000002,
+        "output": 0.000006,
+        "long": {
+          "input": 0.000004,
+          "cached_input": 0.000001,
+          "cache_write": 0.000004,
+          "output": 0.000012
+        },
+        "long_above": 200000
+      }
+    },
+    "kimi-k3": {
+      "display_name": "Kimi K3",
+      "pricing": {
+        "input": 0.000002,
+        "cached_input": 0.0000002,
+        "cache_write": 0.000003,
+        "output": 0.00001
+      }
+    },
+    "mai-code-2": {
+      "display_name": "MAI Code 2",
+      "pricing": {
+        "input": 0.0000005,
+        "cached_input": 0.000000025,
+        "output": 0.0000025
+      }
+    },
+    "mai-code-2-flash": {
+      "display_name": "MAI Code 2 Flash",
+      "pricing": {
+        "input": 0.00000005,
+        "cached_input": 0.000000005,
+        "output": 0.00000025
+      }
+    },
+    "mistral-large-4-0": {
+      "display_name": "Mistral Large 4",
+      "pricing": {
+        "input": 0.0000007,
+        "cached_input": 0.00000007,
+        "output": 0.0000021
+      }
+    },
+    "nemotron-3.5-lightning": {
+      "display_name": "Nemotron 3.5 Lightning 30B-A3B NVFP4",
+      "pricing": {
+        "input": 0,
+        "cached_input": 0,
+        "output": 0
+      }
+    }
+  }
+}
