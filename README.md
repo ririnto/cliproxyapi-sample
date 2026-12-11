@@ -222,6 +222,8 @@ Context7을 사용하려면 Freehand를 실행하는 환경에 `CONTEXT7_API_KEY
 ### Herdr에서 Freehand 상태 표시
 
 [어댑터](.local/bin/freehand-herdr)를 설치한 뒤 [셸 설정](.zshrc)의 `local Freehand / Herdr` 블록을 기존 `~/.zshrc`에 한 번만 병합한다.
+Herdr 셸의 `PATH`에서 처음 찾는 `python3`은 `python3 -I -c "import freehand"`를 실행할 수 있어야 한다.
+Freehand를 별도 가상환경에 설치했다면 해당 환경의 `bin` 디렉터리를 `PATH` 앞에 둔다.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
@@ -229,7 +231,9 @@ install -m 755 .local/bin/freehand-herdr "$HOME/.local/bin/freehand-herdr"
 ```
 
 새 Herdr 대화형 셸에서 `alias freehand`로 적용 여부를 확인한다.
-어댑터는 Freehand 0.1.4와 0.1.5에서 작업, 입력 대기, 유휴 상태를 표시하며, 다른 버전에서는 상태 보고 없이 Freehand를 실행한다.
+어댑터는 Freehand 0.1.4와 0.1.5가 Herdr 터미널의 포그라운드에서 실행될 때 작업, 입력 대기, 유휴 상태를 표시한다.
+Herdr가 `freehand` 에이전트 유형을 지원하면 상태를 판별할 수 없는 구간에 미확인 상태도 표시한다.
+다른 Freehand 버전은 상태 보고 없이 실행한다.
 
 ## 사용자 지침과 Cursor 규칙 설치
 
