@@ -248,6 +248,10 @@ def missing_project(path: Path) -> bool:
     return False
 
 
+def missing_claude_cache(row: dict) -> bool:
+    return not row.get("installPath") or not Path(row["installPath"]).is_dir()
+
+
 def plan_claude(home: Path, before: dict, allowed: set[str], results: list[dict]):
     updates, stale, inherited = [], [], []
     user_settings = declarations(home, "user")
@@ -267,19 +271,42 @@ def plan_claude(home: Path, before: dict, allowed: set[str], results: list[dict]
                     cwd,
                 )
                 try:
-                    if scope == "user":
+                    if scope not in {"user", "project", "local"}:
+                        record(
+                            results,
+                            job,
+                            "skipped",
+                            f"externally managed scope: {scope}",
+                        )
+                        continue
+                    if scope != "user":
+                        if not project:
+                            raise ValueError(
+                                "project-scoped installation has no projectPath"
+                            )
+                        if missing_project(cwd):
+                            stale.append((job, row))
+                            continue
+                    if (
+                        row.get("enabled") is False
+                        and row.get("projectEnabled") is not True
+                        and missing_claude_cache(row)
+                        and plugin
+                        not in (
+                            user_settings
+                            if scope == "user"
+                            else declarations(home, scope, cwd)
+                        )
+                    ):
+                        record(
+                            results,
+                            job,
+                            "skipped",
+                            "disabled registration has no cache or scope setting",
+                        )
+                    elif scope == "user":
                         if job not in updates:
                             updates.append(job)
-                    elif scope not in {"project", "local"}:
-                        record(
-                            results, job, "skipped", f"externally managed scope: {scope}"
-                        )
-                    elif not project:
-                        raise ValueError(
-                            "project-scoped installation has no projectPath"
-                        )
-                    elif missing_project(cwd):
-                        stale.append((job, row))
                     elif user:
                         explicit = any(
                             plugin in declarations(home, level, cwd)
@@ -646,7 +673,7 @@ def apply_update(
             )
             if scope_key(first) != scope_key(row):
                 raise ValueError("CLI would target another project registration")
-        if not row.get("installPath") or not Path(row["installPath"]).is_dir():
+        if missing_claude_cache(row):
             if not repair:
                 raise ValueError("missing cache; deferred to serial repair")
             return {**repair_claude(job, home, args.timeout, env), "repaired": True}
@@ -657,7 +684,7 @@ def apply_update(
         raise ValueError("CLI did not confirm the update")
     if repair and job.tool == "claude":
         row = scoped_row(job, inventory(job.tool, home, args.timeout, env))
-        if row and (not row.get("installPath") or not Path(row["installPath"]).is_dir()):
+        if row and missing_claude_cache(row):
             return {**repair_claude(job, home, args.timeout, env), "repaired": True}
     return data
 
