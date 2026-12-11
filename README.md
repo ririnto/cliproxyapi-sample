@@ -358,7 +358,8 @@ Codex CLI를 재시작한다.
 `pnpm generate`는 프록시 샘플, Codex 카탈로그, pstack 에이전트 파일을 갱신한다.
 프록시와 Codex 카탈로그 생성기는 각각 공식 Codex 카탈로그와 자체 YAML 설정을 읽는다.
 프록시 생성기는 [CLIProxyAPI의 main 샘플](https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml)에 로컬 설정을 적용한다.
-`pnpm check:cliproxyapi`와 `pnpm check:model-catalog`는 생성 결과를 추적 파일과 비교하며, 차이가 나면 파일을 쓰지 않고 종료 상태 1을 반환한다.
+`pnpm check:cliproxyapi`와 `pnpm check:model-catalog`는 시스템 임시 디렉터리 아래에 작업 디렉터리를 만들어 생성 결과를 파일로 쓰고 포맷한 뒤 추적 파일과 비교한다.
+차이가 나면 추적 파일을 변경하지 않고 종료 상태 1을 반환한다.
 
 ### 모델 설정
 
@@ -399,4 +400,5 @@ node --test tests/model-catalog.test.ts
 pnpm pre-push
 ```
 
-[CI](.github/workflows/checks.yml)는 잠금 파일대로 의존성을 설치한 뒤 같은 명령을 실행한다.
+[CI](.github/workflows/checks.yml)는 `pnpm install --frozen-lockfile`과 `pnpm pre-push`만 실행한다.
+`node --test tests/model-catalog.test.ts`는 로컬 검증에 포함되며 CI에서는 실행하지 않는다.
