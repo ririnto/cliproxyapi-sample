@@ -26,7 +26,6 @@ const codexExclusions = [
 ];
 const unlistedModels = [
   "gpt-5-astra",
-  "gpt-6.2-astra",
   "gpt-6.3-astra",
   "gpt-6-luna",
   "gpt-6.1-terra",
@@ -109,6 +108,7 @@ await test("excludes the configured exact IDs and keeps unlisted IDs", () => {
   withCatalog((staging) => {
     const sourceSlugs = [
       ...codexExclusions,
+      "gpt-6.2-astra",
       "gpt-daybreak-blue-latest",
       "gpt-daybreak-red-latest",
       ...unlistedModels
@@ -171,11 +171,13 @@ await test("generates exactly the configured proxy exclusions with a newer astra
       encoding: "utf-8",
       env: { ...process.env, TMPDIR: staging.path },
       input: JSON.stringify({
-        models: [...codexExclusions, ...unlistedModels].map((slug) => ({
-          slug,
-          visibility: "list",
-          context_window: 100_000
-        }))
+        models: [...codexExclusions, "gpt-6.2-astra", ...unlistedModels].map(
+          (slug) => ({
+            slug,
+            visibility: "list",
+            context_window: 100_000
+          })
+        )
       })
     }
   );
