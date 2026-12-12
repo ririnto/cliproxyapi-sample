@@ -167,7 +167,10 @@ Claude OAuth와 Copilot은 위 표의 요청 모델 ID를 공유한다.
 
 ## Codex 모델 선택기 연결
 
-[Codex 설정](.codex/config.toml)은 로컬 프록시를 사용하며 기본 모델은 `gpt-6.2-sol`이다.
+[Codex 설정](.codex/config.toml)은 로컬 프록시를 사용하며 기본 모델은 `gpt-6.3-astra`다.
+기본 추론 강도는 `medium`이고 계획 모드에서는 `xhigh`를 사용한다.
+하위 에이전트의 기본 모델은 `gpt-6.1-terra`이고 추론 강도는 `medium`이다.
+동시에 열 수 있는 하위 에이전트는 주 에이전트를 제외하고 최대 12개다.
 사용자 설정으로 적용하려면 먼저 카탈로그를 복사한다.
 
 ```sh
@@ -177,13 +180,21 @@ cp -i .codex/model_catalog.json "$codex_dir/model_catalog.json"
 ```
 
 같은 디렉터리의 `config.toml`에 아래 항목을 병합한다.
-앞의 세 줄은 첫 번째 테이블 위에 둔다.
+최상위 설정은 첫 번째 테이블 위에 둔다.
 이미 있는 키나 테이블은 한 번만 선언한다.
 
 ```toml
-model_provider = "openai"
+model = "gpt-6.3-astra"
 model_catalog_json = "model_catalog.json"
+model_provider = "openai"
+model_reasoning_effort = "medium"
 openai_base_url = "http://localhost:8317/v1"
+plan_mode_reasoning_effort = "xhigh"
+
+[agents]
+default_subagent_model = "gpt-6.1-terra"
+default_subagent_reasoning_effort = "medium"
+max_concurrent_threads_per_session = 12
 
 [model_providers.openai]
 
@@ -193,7 +204,7 @@ NODE_USE_SYSTEM_CA = "1"
 
 `model_providers.openai` 테이블은 비워 둔다.
 `shell_environment_policy.set`의 `NODE_USE_SYSTEM_CA`는 Codex가 실행한 셸 명령에서 Node.js가 시스템 CA 인증서를 사용하도록 설정한다.
-새 Codex 세션에서 `/model`을 열어 `gpt-6.2-sol`, GLM-5.4, GLM-5.3-Flash, DeepSeek V4.1 Flash 1017, Mistral Large 4가 표시되는지 확인한다.
+새 Codex 세션에서 `/model`을 열어 `gpt-6.3-astra`, `gpt-6.1-terra`, `gpt-6.2-sol`, GLM-5.4, GLM-5.3-Flash, DeepSeek V4.1 Flash 1017, Mistral Large 4가 표시되는지 확인한다.
 
 전체 파일을 적용하면 `approval_policy = "never"`와 `sandbox_mode = "danger-full-access"`도 적용된다.
 Codex는 사용자 승인 요청을 띄우지 않으며, 실행한 명령은 사용자 권한으로 파일과 네트워크에 접근한다.
@@ -216,7 +227,8 @@ MCP 서버만 추가할 때는 `config.json`의 `mcp_servers` 항목만 병합�
 ```sh
 freehand_dir="${FREEHAND_HOME:-$HOME/.freehand}"
 mkdir -p "$freehand_dir"
-cp -i .freehand/config.json .freehand/models.json .freehand/auth.json .freehand/AGENTS.md "$freehand_dir/"
+cp -i .freehand/config.json .freehand/models.json .freehand/auth.json "$freehand_dir/"
+cp -i .freehand/AGENTS.template.md "$freehand_dir/AGENTS.md"
 freehand mcp list
 ```
 
@@ -250,13 +262,26 @@ Herdr가 `freehand` 에이전트 유형을 지원하면 상태를 판별할 수 
 claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 codex_dir="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$claude_dir" "$codex_dir" "$HOME/.cursor/rules"
-cp -i .claude/AGENTS.md "$claude_dir/CLAUDE.md"
-cp -i .codex/AGENTS.md "$codex_dir/AGENTS.md"
+cp -i .claude/AGENTS.template.md "$claude_dir/CLAUDE.md"
+cp -i .codex/AGENTS.template.md "$codex_dir/AGENTS.md"
 cp -i .cursor/rules/pstack-models.mdc "$HOME/.cursor/rules/pstack-models.mdc"
 ```
 
 새 세션을 시작하면 각 클라이언트가 사용자 지침을 읽는다.
 Codex 사용자 디렉터리에 비어 있지 않은 `AGENTS.override.md`가 있으면 그 파일이 우선한다.
+
+## 호스트별 플러그인
+
+[Claude Code 설정](.claude/settings.json)은 `codex-app-server@sinon`을 활성화한다.
+Codex용 `sinon` 마켓플레이스와 [Codex 설정](.codex/config.toml)에는 이 플러그인이 없다.
+이전에 Codex에 설치했다면 `codex plugin list --json`에서 설치 ID를 확인하고 `codex plugin remove codex-app-server@sinon`으로 해당 사본만 제거한다.
+
+두 호스트에서 [Workgraph](https://github.com/ririnto/workgraph)를 사용하려면 `sinon` 마켓플레이스에서 `workgraph@sinon`을 설치한다.
+시작 훅을 사용하던 버전은 업데이트하고 새 세션을 연다.
+Codex는 `codex plugin list --json`, Claude Code는 `claude plugin details workgraph`와 `/hooks`로 설치본을 확인한다.
+세션이나 하위 에이전트가 시작될 때 지침을 삽입하는 훅이 없어야 한다.
+작업을 조율할 때 Codex에서는 `$workgraph:main-agent-contract`, Claude Code에서는 `/workgraph:main-agent-contract`를 선택한다.
+개발 지침만 필요하면 각각 `$workgraph:development`와 `/workgraph:development`를 선택한다.
 
 ## Claude Code 상태줄 설치
 

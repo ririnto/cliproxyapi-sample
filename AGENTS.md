@@ -18,9 +18,8 @@ Run `pnpm pre-push` separately because it checks generated files, types and lint
 
 ## Edit user instruction templates
 
-Treat these files as repository content for their installation targets.
-Keep checkout instructions here.
+Keep the `.template.md` suffix so Codex does not load installation samples as checkout instructions.
 
-- `.claude/AGENTS.md` installs as `~/.claude/CLAUDE.md`.
-- `.codex/AGENTS.md` installs as `~/.codex/AGENTS.md`.
-- `.freehand/AGENTS.md` installs as `~/.freehand/AGENTS.md`.
+- `.claude/AGENTS.template.md` installs as `~/.claude/CLAUDE.md`.
+- `.codex/AGENTS.template.md` installs as `~/.codex/AGENTS.md`.
+- `.freehand/AGENTS.template.md` installs as `~/.freehand/AGENTS.md`.
