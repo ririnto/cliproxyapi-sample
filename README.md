@@ -88,7 +88,8 @@ GPT가 보이지 않으면 서비스를 실행한 환경에서 Codex 로그인�
 여기에 클라이언트 키를 추가했다면 요청에 `Authorization: Bearer <클라이언트 키>` 헤더를 보낸다.
 프록시는 모델 ID에 해당하는 공급자의 키를 사용한다.
 
-이 샘플의 클라이언트 컨텍스트 한도는 292,000토큰이다.
+이 샘플의 기본 클라이언트 컨텍스트 한도는 272,000토큰이다.
+Codex OAuth의 `gpt-6.3-astra`는 272,000토큰으로 설정한다.
 프록시는 Z.AI의 [Anthropic Messages API](https://docs.z.ai/devpack/tool/claude)로 GLM 요청을 보낸다.
 GLM-5.4 경로는 텍스트와 이미지 입력, 함수 호출, 스트리밍을 지원한다.
 GLM-5.4와 GLM-5.3-Flash의 `low`, `high`, `max` 요청은 그대로 전달한다.
@@ -96,8 +97,10 @@ GLM-5.4와 GLM-5.3-Flash의 `low`, `high`, `max` 요청은 그대로 전달한�
 
 | 요청 | 프록시 동작 |
 | --- | --- |
-| GPT 모델 ID | Codex OAuth는 각 계열에서 카탈로그에 공개된 최신 모델 ID를 사용한다. |
-| `chatgpt/` 접두사 | OAuth 계정 파일에 `"prefix": "chatgpt"`를 지정하면 접두사로도 요청할 수 있다. |
+| GPT 모델 ID | Codex OAuth에서 `gpt-6.3-astra`, `gpt-6-sol`, `gpt-6-luna`를 사용한다. |
+| `openai/` 접두사 | Codex OAuth 계정 파일에 `"prefix": "openai"`를 지정하면 접두사로도 요청할 수 있다. |
+
+Codex 클라이언트 카탈로그에는 `gpt-daybreak-blue-latest`도 표시된다. 프록시 공개 여부는 CLIProxyAPI의 Codex OAuth 모델 카탈로그에 따른다.
 
 ### 할당량 소진 시 Copilot으로 전환
 
@@ -110,7 +113,7 @@ Claude, Gemini, MAI도 기존 자격 증명을 우선하려면 해당 자격 증
 | 요청 모델 ID | Copilot 대체 모델 |
 | --- | --- |
 | `gpt-6.2-sol` | `copilot/gpt-6.2-sol` |
-| `gpt-6.2-astra` | `copilot/gpt-6.2-astra` |
+| `gpt-6.3-astra` | `copilot/gpt-6.3-astra` |
 | `gpt-6.1-terra` | `copilot/gpt-6.1-terra` |
 | `gpt-6-luna` | `copilot/gpt-6-luna` |
 | `claude-fable-5-2` | `copilot/claude-fable-5.2` |
@@ -368,11 +371,12 @@ Codex CLI를 재시작한다.
 - 생성기는 재정의와 표시 여부를 계산한 뒤 목록에 있는 모델을 제거하므로 같은 slug의 재정의보다 제외가 우선한다.
 - `excluded-models`에 공식 카탈로그에 없는 slug가 있으면 생성이 실패한다.
 - 빈 목록 `excluded-models: []`은 기존 생성 결과를 그대로 둔다.
-- 업그레이드가 있는 항목과 같은 GPT 계열의 이전 버전은 Codex 목록에서 숨긴다.
+- 업그레이드가 있는 항목과 같은 GPT 계열의 이전 버전은 기본적으로 Codex 목록에서 숨긴다. 표시하려면 모델에 `visibility: list`를 지정한다.
+- Codex OAuth 모델별 컨텍스트 한도는 `cliproxyapi/models.yaml`의 `oauth.codex.model-settings`에서 모델 이름과 `max-context-length`로 설정한다.
 - Codex 카탈로그의 `defaults.context_window`는 원본과 새 모델이 상속받는 컨텍스트의 상한이다.
 - Codex override의 `models`에서 모델별로 지정한 `context_window`가 상한보다 우선한다.
 - 프록시에서 제외할 Codex 모델의 정확한 ID는 `cliproxyapi/config.overrides.yaml`의 `oauth.excluded-models.codex`에 적는다.
-- 프록시 라우트는 모델별 `context_window`를 사용하고, 생략하면 프록시의 `defaults.context_window`를 사용한다.
+- 프록시 라우트는 모델별 `max-context-length`를 사용하고, 생략하면 프록시의 `defaults.max-context-length`를 사용한다.
 - 같은 별칭의 요청 값이 다르면 프록시 생성기는 가장 작은 값을 사용하고 경고를 출력한다.
 - 공식 카탈로그에 같은 별칭이 있으면 프록시는 원본 모델의 최대값도 적용한다.
 - `efforts`는 지원하는 값을 낮은 값부터 적는다.

@@ -116,21 +116,6 @@
         }
       }
     },
-    "gpt-6.2-astra": {
-      "display_name": "GPT-6.2 Astra",
-      "pricing": {
-        "input": 0.000008,
-        "cached_input": 0.0000004,
-        "cache_write": 0.00001,
-        "output": 0.00004,
-        "long": {
-          "input": 0.000016,
-          "cached_input": 0.0000008,
-          "cache_write": 0.00002,
-          "output": 0.00006
-        }
-      }
-    },
     "gpt-6.2-sol": {
       "display_name": "GPT-6.2 Sol",
       "pricing": {
@@ -143,6 +128,21 @@
           "cached_input": 0.0000002,
           "cache_write": 0.000005,
           "output": 0.000015
+        }
+      }
+    },
+    "gpt-6.3-astra": {
+      "display_name": "GPT-6.3 Astra",
+      "pricing": {
+        "input": 0.000008,
+        "cached_input": 0.0000004,
+        "cache_write": 0.00001,
+        "output": 0.00004,
+        "long": {
+          "input": 0.000016,
+          "cached_input": 0.0000008,
+          "cache_write": 0.00002,
+          "output": 0.00006
         }
       }
     },

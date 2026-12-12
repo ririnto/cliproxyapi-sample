@@ -44,9 +44,9 @@
     "ANTHROPIC_CUSTOM_MODEL_OPTION": "glm-5.4",
     "ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION": "GLM-5.4 for coding and agent workflows.",
     "ANTHROPIC_CUSTOM_MODEL_OPTION_NAME": "GLM-5.4",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL": "gpt-6.2-astra",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION": "Our most capable model for complex coding and professional work.",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": "GPT-6.2-Astra",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "gpt-6.3-astra",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION": "Our most capable and intuitive model.",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": "GPT-6.3-Astra",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "gpt-6-luna",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION": "Fast and affordable model for easier tasks.",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME": "GPT-6-Luna",
@@ -66,7 +66,7 @@
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1",
     "CLAUDE_CODE_GATEWAY_HINT_HEADERS": "true",
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": "4",
-    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "292000",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "272000",
     "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "270000",
     "CLAUDE_CODE_REMOTE_SEND_KEEPALIVES": "1",
     "CLAUDE_CODE_SUBAGENT_MODEL": "haiku",
@@ -194,7 +194,7 @@
         "input": 0.1,
         "output": 0.5
       },
-      "gpt-6.2-astra": {
+      "gpt-6.3-astra": {
         "cacheRead": 0.4,
         "cacheWrite": 10,
         "input": 8,
@@ -219,8 +219,8 @@
       "effortLevel": "xhigh",
       "maxEffortLevel": "max"
     },
-    "gpt-6.2-astra": {
-      "autoCompactWindow": 305000,
+    "gpt-6.3-astra": {
+      "autoCompactWindow": 272000,
       "effortLevel": "low",
       "maxEffortLevel": "xhigh"
     },

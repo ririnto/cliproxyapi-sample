@@ -1,5 +1,15 @@
 defaults:
-  context_window: 292000
+  max-context-length: 272000
+
+oauth:
+  codex:
+    model-settings:
+      - name: gpt-6-sol
+        max-context-length: 272000
+      - name: gpt-6.3-astra
+        max-context-length: 272000
+      - name: gpt-daybreak-blue-latest
+        max-context-length: 272000
 
 sources:
   - type: codex-catalog

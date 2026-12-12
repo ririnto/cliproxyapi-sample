@@ -235,7 +235,7 @@ const resolveModelCatalog = (catalogOverrides: unknown, source: unknown) => {
       }),
       ...((base.upgrade !== null && base.upgrade !== undefined) ||
       (latest !== undefined && latest.slug !== slug)
-        ? { visibility: "hide" }
+        ? { visibility: overridesBySlug.get(slug)?.visibility ?? "hide" }
         : {})
     };
   });
