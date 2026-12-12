@@ -48,18 +48,52 @@ const stage = (t: TestContext) => {
   return directory.path;
 };
 
-const runGenerator = async (cwd: string, args: string[], input: string) => {
-  const child = spawn(process.execPath, [...args, "-"], {
+const runNode = async (cwd: string, args: string[], input?: string) => {
+  const child = spawn(process.execPath, args, {
     cwd,
-    stdio: ["pipe", "ignore", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
     env: { ...process.env, TMPDIR: cwd }
   });
   child.stdin.end(input);
-  const [, stderr] = await Promise.all([
+  const [, stdout, stderr] = await Promise.all([
     once(child, "close"),
+    text(child.stdout),
     text(child.stderr)
   ]);
-  return { code: child.exitCode, stderr };
+  return { code: child.exitCode, stdout, stderr };
+};
+
+const proxyFixture = (t: TestContext) => {
+  const cwd = stage(t);
+  const directory = path.join(cwd, "cliproxyapi");
+  fs.mkdirSync(directory);
+  for (const file of [
+    "config.overrides.yaml",
+    "explain-route.ts",
+    "generate-config.ts",
+    "models.yaml"
+  ]) {
+    fs.copyFileSync(
+      path.join(root, "cliproxyapi", file),
+      path.join(directory, file)
+    );
+  }
+  return cwd;
+};
+
+const checkRoute = async (
+  cwd: string,
+  alias: string,
+  status: "resolved" | "ambiguous" | "disabled" | "unknown",
+  routes: { provider: string; model: string; priority: number | null }[]
+) => {
+  const { code, stdout, stderr } = await runNode(cwd, [
+    "cliproxyapi/explain-route.ts",
+    alias
+  ]);
+  assert.equal(stderr, "");
+  assert.equal(code, status === "resolved" ? 0 : 1, alias);
+  assert.deepEqual(JSON.parse(stdout), { status, routes }, alias);
 };
 
 const catalogFixture = (t: TestContext) => {
@@ -75,9 +109,9 @@ const catalogFixture = (t: TestContext) => {
         path.join(cwd, "model_catalog.override.yaml"),
         overrides
       );
-      const { code, stderr } = await runGenerator(
+      const { code, stderr } = await runNode(
         cwd,
-        ["generate-model-catalog.ts"],
+        ["generate-model-catalog.ts", "-"],
         catalog
       );
       assert.equal(code, 0, stderr);
@@ -152,17 +186,15 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.equal(bySlug.get("gpt-6.3-astra")?.get("context_window"), 272_000);
   });
 
-  await it("generates Codex OAuth exclusions and model context limits", async (t) => {
-    const cwd = stage(t);
-    fs.cpSync(path.join(root, "cliproxyapi"), path.join(cwd, "cliproxyapi"), {
-      recursive: true
-    });
-    const { code, stderr } = await runGenerator(
+  await it("generates OAuth exclusions, context limits and explainable routes", async (t) => {
+    const cwd = proxyFixture(t);
+    const { code, stderr } = await runNode(
       cwd,
       [
         "--import",
         new URL("fixtures/cliproxyapi-upstream.ts", import.meta.url).href,
-        "cliproxyapi/generate-config.ts"
+        "cliproxyapi/generate-config.ts",
+        "-"
       ],
       JSON.stringify({
         models: [...codexExclusions, ...retainedModels].map((slug) => ({
@@ -174,9 +206,9 @@ await suite("model generators", { concurrency: 2 }, async () => {
       })
     );
     assert.equal(code, 0, stderr);
-    const sample = parseDocument(
-      fs.readFileSync(path.join(cwd, "config.example.yaml"), "utf-8")
-    );
+    const file = path.join(cwd, "config.example.yaml");
+    const generated = fs.readFileSync(file, "utf-8");
+    const sample = parseDocument(generated);
     const exclusions = sample.getIn(["oauth", "excluded-models", "codex"]);
     assert.ok(isSeq(exclusions));
     assert.deepEqual(exclusions.toJSON(), codexExclusions);
@@ -192,6 +224,76 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.equal(windows.get("gpt-6-sol"), 272_000);
     assert.equal(windows.get("gpt-6-luna"), 272_000);
     assert.equal(windows.get("gpt-daybreak-blue-latest"), 272_000);
+
+    await checkRoute(cwd, "glm-5.4", "resolved", [
+      { provider: "zai", model: "glm-5.4", priority: 1 },
+      { provider: "mistral", model: "zai-glm-5-4", priority: 0 }
+    ]);
+    await checkRoute(cwd, "gpt-6-sol", "resolved", [
+      { provider: "codex", model: "gpt-6-sol", priority: null }
+    ]);
+    await checkRoute(cwd, "gpt-6.3-astra", "ambiguous", [
+      { provider: "codex", model: "gpt-6.3-astra", priority: null },
+      { provider: "copilot", model: "copilot/gpt-6.3-astra", priority: null }
+    ]);
+    await checkRoute(cwd, "gpt-5.5", "disabled", []);
+    await checkRoute(cwd, "unknown-model", "unknown", []);
+    assert.equal(fs.readFileSync(file, "utf-8"), generated);
+  });
+
+  await it("orders enabled providers by priority and reports ties", async (t) => {
+    const cwd = proxyFixture(t);
+    const file = path.join(cwd, "config.example.yaml");
+    const fixture = `api-keys:
+  openai-compatibility:
+    - name: first
+      base-url: https://example.invalid
+      headers: { X-Fixture: ignored }
+      keys: [{ api-key: placeholder }]
+      models: [{ name: a, alias: shared }, { name: c, alias: tied }]
+    - name: second
+      priority: 2
+      excluded-models: [excluded]
+      models: [{ name: b, alias: shared }, { name: excluded, alias: tied }]
+    - name: third
+      models: [{ name: d, alias: tied }]
+    - name: off
+      disabled: true
+      priority: 5
+      models: [{ name: e, alias: shared }, { name: f, alias: unavailable }]
+`;
+    fs.writeFileSync(file, fixture);
+    await checkRoute(cwd, "shared", "resolved", [
+      { provider: "second", model: "b", priority: 2 },
+      { provider: "first", model: "a", priority: 0 }
+    ]);
+    await checkRoute(cwd, "tied", "ambiguous", [
+      { provider: "first", model: "c", priority: 0 },
+      { provider: "third", model: "d", priority: 0 }
+    ]);
+    await checkRoute(cwd, "unavailable", "disabled", []);
+    assert.equal(fs.readFileSync(file, "utf-8"), fixture);
+  });
+
+  await it("rejects invalid input without printing the sample or following links", async (t) => {
+    const cwd = proxyFixture(t);
+    const file = path.join(cwd, "config.example.yaml");
+    const cli = "cliproxyapi/explain-route.ts";
+    fs.writeFileSync(file, "api-keys: [fixture-only");
+    assert.deepEqual(await runNode(cwd, [cli]), {
+      code: 2,
+      stdout: '{"status":"invalid-arguments","routes":[]}\n',
+      stderr: ""
+    });
+    const failure = {
+      code: 2,
+      stdout: '{"status":"invalid-config","routes":[]}\n',
+      stderr: ""
+    };
+    assert.deepEqual(await runNode(cwd, [cli, "shared"]), failure);
+    fs.unlinkSync(file);
+    fs.symlinkSync("cliproxyapi/models.yaml", file);
+    assert.deepEqual(await runNode(cwd, [cli, "shared"]), failure);
   });
 
   await it("excludes a model even when an override makes it visible", async (t) => {
@@ -207,9 +309,9 @@ await suite("model generators", { concurrency: 2 }, async () => {
       path.join(cwd, "model_catalog.override.yaml"),
       "excluded-models: [unknown-model]\nmodels: []\n"
     );
-    const { code, stderr } = await runGenerator(
+    const { code, stderr } = await runNode(
       cwd,
-      ["generate-model-catalog.ts"],
+      ["generate-model-catalog.ts", "-"],
       baseCatalog
     );
     assert.equal(code, 1, stderr);

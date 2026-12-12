@@ -1,0 +1,160 @@
+import { constants } from "node:fs";
+import { open } from "node:fs/promises";
+
+import { parse } from "yaml";
+
+interface Route {
+  provider: string;
+  model: string;
+  priority: number | null;
+}
+
+const mapping = (value: unknown): Record<string, unknown> => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError("Expected a mapping");
+  }
+  return Object.fromEntries(Object.entries(value));
+};
+
+const rows = (value: unknown) => {
+  if (!Array.isArray(value)) {
+    throw new TypeError("Expected a list");
+  }
+  return value.map(mapping);
+};
+
+const identifier = (value: unknown) => {
+  if (typeof value !== "string" || !/^[\w.-]+(?:\/[\w.-]+)*$/u.test(value)) {
+    throw new TypeError("Expected a model or provider ID");
+  }
+  return value;
+};
+
+const exclusionList = (value: unknown = []): unknown[] => {
+  if (!Array.isArray(value)) {
+    throw new TypeError("Invalid exclusion list");
+  }
+  return value;
+};
+
+const apiRoutes = (config: Record<string, unknown>, alias: string) => {
+  const routes: Route[] = [];
+  let disabled = false;
+  for (const groups of Object.values(mapping(config["api-keys"] ?? {}))) {
+    for (const group of rows(groups)) {
+      for (const model of rows(group.models ?? [])) {
+        if ((model.alias ?? model.name) === alias) {
+          const priority = group.priority ?? 0;
+          if (typeof priority !== "number" || !Number.isSafeInteger(priority)) {
+            throw new TypeError("Invalid priority");
+          }
+          if (
+            group.disabled === true ||
+            model.disabled === true ||
+            exclusionList(group["excluded-models"]).includes(model.name)
+          ) {
+            disabled = true;
+          } else {
+            routes.push({
+              provider: identifier(group.name),
+              model: identifier(model.name),
+              priority
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return { routes, disabled };
+};
+
+const oauthRoutes = (oauth: Record<string, unknown>, alias: string) => {
+  const routes: Route[] = [];
+  let disabled = false;
+  const settings = mapping(oauth.settings ?? {});
+  const aliases = mapping(oauth["model-alias"] ?? {});
+  const excluded = mapping(oauth["excluded-models"] ?? {});
+  for (const provider of Object.keys({
+    ...settings,
+    ...aliases,
+    ...excluded
+  })) {
+    const exclusions = exclusionList(excluded[provider]);
+    const names = new Set<string>();
+    const entries = rows(aliases[provider] ?? []);
+    for (const entry of entries) {
+      if (entry.alias === alias) {
+        names.add(identifier(entry.name));
+      }
+    }
+    if (
+      rows(settings[provider] ?? []).some(({ name }) => name === alias) &&
+      !entries.some(({ name, fork }) => name === alias && fork !== true)
+    ) {
+      names.add(alias);
+    }
+    if (exclusions.includes(alias)) {
+      disabled = true;
+    }
+    for (const model of names) {
+      if (exclusions.includes(model)) {
+        disabled = true;
+      } else {
+        routes.push({
+          provider: identifier(provider),
+          model: identifier(model),
+          priority: null
+        });
+      }
+    }
+  }
+  return { routes, disabled };
+};
+
+const explain = (config: Record<string, unknown>, alias: string) => {
+  const api = apiRoutes(config, alias);
+  const oauth = oauthRoutes(mapping(config.oauth ?? {}), alias);
+  const routes = [...api.routes, ...oauth.routes];
+  if (routes.length === 0) {
+    return {
+      status: api.disabled || oauth.disabled ? "disabled" : "unknown",
+      routes
+    };
+  }
+  const priorities = new Set(routes.map(({ priority }) => priority));
+  if (routes.length > 1 && priorities.has(null)) {
+    return { status: "ambiguous", routes };
+  }
+  routes.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+  return {
+    status: priorities.size === routes.length ? "resolved" : "ambiguous",
+    routes
+  };
+};
+
+const [alias, ...extra] = process.argv.slice(2);
+if (!alias || alias.startsWith("-") || extra.length > 0) {
+  process.stdout.write('{"status":"invalid-arguments","routes":[]}\n');
+  process.exitCode = 2;
+} else {
+  try {
+    await using sample = await open(
+      new URL("../config.example.yaml", import.meta.url),
+      constants.O_NOFOLLOW + constants.O_NONBLOCK
+    );
+    const stat = await sample.stat();
+    if (!stat.isFile()) {
+      throw new TypeError("Expected a regular sample file");
+    }
+    const result = explain(
+      mapping(parse(await sample.readFile("utf-8"), { logLevel: "error" })),
+      alias
+    );
+    process.stdout.write(`${JSON.stringify(result)}\n`);
+    process.exitCode = result.status === "resolved" ? 0 : 1;
+  } catch {
+    process.stdout.write('{"status":"invalid-config","routes":[]}\n');
+    process.exitCode = 2;
+  }
+}

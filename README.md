@@ -105,6 +105,29 @@ GLM-5.4와 GLM-5.3-Flash의 `low`, `high`, `max` 요청은 그대로 전달한�
 
 Codex 클라이언트 카탈로그에는 `gpt-daybreak-blue-latest`도 표시된다. 프록시 공개 여부는 CLIProxyAPI의 Codex OAuth 모델 카탈로그에 따른다.
 
+### 모델 별칭의 경로를 오프라인으로 확인하기
+
+저장소에서 `pnpm install --frozen-lockfile`로 의존성을 설치한 뒤 실행한다.
+명령은 생성된 [샘플](config.example.yaml)만 읽고 JSON 한 줄을 출력한다.
+실행 중인 프록시, 계정 권한이나 잔여 할당량은 확인하지 않는다.
+
+```sh
+pnpm --silent explain:route glm-5.4
+```
+
+`status`가 `resolved`이면 종료 코드는 0이다.
+`routes`에는 공급자(`provider`), 원본 모델(`model`), 우선순위(`priority`)가 선택 순서대로 나온다.
+예를 들어 `glm-5.4`는 Z.AI의 `glm-5.4`가 먼저이고 Mistral의 `zai-glm-5-4`가 대체 경로다.
+
+`gpt-6.3-astra`는 Codex와 Copilot의 계정별 우선순위가 샘플에 없어 두 후보 모두 `priority: null`이다.
+이처럼 순서가 불분명하거나 동률이면 `ambiguous`이므로 첫 후보를 자동으로 선택하지 않는다.
+`ambiguous`, 비활성 경로만 있는 `disabled`, 등록되지 않은 `unknown`은 종료 코드 1을 반환한다.
+인자가 잘못되거나 샘플을 읽거나 해석할 수 없으면 종료 코드는 2다.
+
+예상과 다른 공급자가 나오면 [모델 설정](cliproxyapi/models.yaml)의 `routes` 또는
+[프록시 재정의](cliproxyapi/config.overrides.yaml)의 `oauth.model-alias`와 `oauth.excluded-models`를 수정한다.
+`pnpm generate:cliproxyapi`로 다시 생성한 뒤 같은 별칭을 조회한다.
+
 ### 할당량 소진 시 Copilot으로 전환
 
 설치한 프록시 설정에 [샘플의 `oauth.model-alias.copilot`, `oauth.settings.copilot`, `oauth.excluded-models`, `requests.payload.filter`](config.example.yaml)를 병합한다.

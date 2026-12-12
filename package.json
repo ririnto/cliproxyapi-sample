@@ -9,6 +9,7 @@
     "check:types": "tsc --noEmit",
     "check:typescript-scripts": "node scripts/check-typescript-scripts.ts",
     "check:ultracite": "ultracite check",
+    "explain:route": "node cliproxyapi/explain-route.ts",
     "fix": "run-p fix:*",
     "fix:markdownlint-cli2": "markdownlint-cli2 --fix",
     "fix:ultracite": "ultracite fix",
