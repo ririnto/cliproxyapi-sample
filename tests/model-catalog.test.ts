@@ -107,7 +107,7 @@ await test("changes the omitted model when only the exclusion list changes", () 
   });
 });
 
-await test("excludes the configured exact IDs and keeps unlisted IDs", () => {
+await test("applies model exclusions, visibility, context limits and input modalities", () => {
   withCatalog((staging) => {
     const sourceSlugs = [...codexExclusions, ...retainedModels];
     const result = generate(
@@ -120,6 +120,7 @@ await test("excludes the configured exact IDs and keeps unlisted IDs", () => {
         models: sourceSlugs.map((slug, priority) => ({
           slug,
           priority,
+          input_modalities: ["text", "image", "audio"],
           visibility: slug === "gpt-daybreak-blue-latest" ? "hide" : "list",
           context_window: 272_000
         }))
@@ -144,6 +145,16 @@ await test("excludes the configured exact IDs and keeps unlisted IDs", () => {
       "gpt-daybreak-blue-latest"
     ]) {
       assert.equal(bySlug.get(slug)?.get("visibility"), "list");
+    }
+    for (const slug of ["glm-5.4", "glm-5.3-flash", "gpt-6.3-astra"]) {
+      const inputs = bySlug.get(slug)?.get("input_modalities");
+      assert.ok(isSeq(inputs));
+      assert.deepEqual(
+        inputs.toJSON(),
+        slug === "gpt-6.3-astra"
+          ? ["text", "image", "audio"]
+          : ["text", "image"]
+      );
     }
     assert.equal(bySlug.get("gpt-6.3-astra")?.get("context_window"), 272_000);
   });

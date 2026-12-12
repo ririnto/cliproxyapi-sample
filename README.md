@@ -1,6 +1,6 @@
 # CLIProxyAPI Sample
 
-로컬 프록시 하나로 Codex OAuth, GitHub Copilot, Z.ai의 GLM 모델, Mistral의 Responses 모델을 사용할 수 있다.
+로컬 프록시 하나로 Codex OAuth, GitHub Copilot, Z.ai의 GLM 모델, Mistral의 Chat Completions 모델을 사용할 수 있다.
 Homebrew와 Docker Compose 중 하나를 선택하고 저장소 루트에서 시작한다.
 두 설치 방식 모두 기본 접속 주소는 `http://127.0.0.1:8317`이다.
 
@@ -93,7 +93,8 @@ Codex OAuth의 `gpt-6.3-astra`는 272,000토큰으로 설정한다.
 Codex OAuth에서 `gpt-6.3-astra`의 Persistent 모드는 [CLIProxyAPI v8.1.23](https://github.com/router-for-me/CLIProxyAPI/releases/tag/v8.1.23) 이상에서 모델 카탈로그를 통해 지원된다.
 Codex API 키로 같은 모델을 직접 등록할 때는 [설정 예시](config.example.yaml)의 `api-keys.codex`처럼 모델의 `thinking` 아래에 `modes: [persistent]`를 추가한다.
 프록시는 Z.AI의 [Anthropic Messages API](https://docs.z.ai/devpack/tool/claude)로 GLM 요청을 보낸다.
-GLM-5.4 경로는 텍스트와 이미지 입력, 함수 호출, 스트리밍을 지원한다.
+Codex 카탈로그는 GLM-5.4와 GLM-5.3-Flash의 입력을 텍스트와 이미지로 제한한다.
+GLM-5.4 경로는 함수 호출과 스트리밍을 지원한다.
 GLM-5.4와 GLM-5.3-Flash의 `low`, `high`, `max` 요청은 그대로 전달한다.
 `medium`은 `high`로, `xhigh`는 `max`로 변환한다.
 
@@ -154,7 +155,7 @@ Claude OAuth와 Copilot은 위 표의 요청 모델 ID를 공유한다.
 
 설치한 프록시 설정에서 `__MISTRAL_API_KEY__`를 Studio 키로 교체한다.
 키가 없는 공급자의 항목은 설치한 설정의 `api-keys`에서 제거한다.
-Mistral 항목은 [Mistral Responses API](https://docs.mistral.ai/inference/conversations/responses)에 직접 연결한다.
+프록시는 Mistral 요청을 `https://api.mistral.ai/v1/chat/completions`로 보낸다.
 
 | 모델 ID | 새 세션의 연결 우선순위 |
 | --- | --- |
