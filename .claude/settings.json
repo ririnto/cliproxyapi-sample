@@ -17,6 +17,7 @@
     "claude-security@claude-plugins-official": true,
     "clear-writing@sinon": true,
     "code-simplifier@claude-plugins-official": true,
+    "codex-app-server@sinon": true,
     "codegraph-plugin@sinon": true,
     "context7@claude-plugins-official": true,
     "ddgs-plugin@sinon": true,
