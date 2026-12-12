@@ -922,6 +922,8 @@ upstream:
 #       base-url: "https://example.com/api"         # optional, e.g. https://zenmux.ai/api; falls back to Google Vertex when omitted
 #       proxy-url: "socks5://proxy.example.com:1080" # optional per-key proxy override
 #       # proxy-url: "direct" # optional: explicit direct connect for this credential
+#       # stream-function-call-arguments: true      # optional (default false): Vertex streamGenerateContent argument deltas for Responses and native Gemini.
+#                                                  # For service accounts, set "stream_function_call_arguments": true at the root of the auth JSON file.
 #       # interactions: true                        # optional: opt into native Vertex Interactions API routing (/v1beta1/interactions). For service account JSON files under auths/, add "interactions": true at the root of the file.
 #       headers:
 #         X-Custom-Header: "custom-value"
@@ -936,6 +938,7 @@ upstream:
 #             levels: ["high", "medium", "low", "none", "auto"]
 #         - name: "gemini-2.5-pro"
 #           alias: "vertex-pro"
+#           max-context-length: 400000 # optional: override Codex client context window metadata
 #       excluded-models:                            # optional: models to exclude from listing
 #         - "imagen-3.0-generate-002"
 #         - "imagen-*"
@@ -990,6 +993,10 @@ upstream:
 #           support-configuration-update: false
 #           thinking:              # optional: exact thinking capability for this configured model
 #             levels: ["xhigh", "high", "medium", "low"]
+#         - name: "gpt-6.3-astra"
+#           thinking:
+#             levels: ["max", "xhigh", "high", "medium", "low"]
+#             modes: ["persistent"]
 #       excluded-models:
 #         - "gpt-5.1"         # exclude specific models (exact match)
 #         - "gpt-5-*"         # wildcard matching prefix (e.g. gpt-5-medium, gpt-5-codex)

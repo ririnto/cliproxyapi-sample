@@ -93,6 +93,15 @@
   comment: true
   insert: "    optimize-multi-agent-v2: true"
 - anchor: |-
+    #           support-configuration-update: false
+    #           thinking:              # optional: exact thinking capability for this configured model
+    #             levels: ["xhigh", "high", "medium", "low"]
+  insert: |-
+    #         - name: "gpt-6.3-astra"
+    #           thinking:
+    #             levels: ["max", "xhigh", "high", "medium", "low"]
+    #             modes: ["persistent"]
+- anchor: |-
     #         - name: "kimi-k2.5"
     #           alias: "claude-opus-4.66"
   insert: |-
