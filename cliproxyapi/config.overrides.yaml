@@ -103,8 +103,8 @@
         copilot:
           - name: copilot/gpt-6.2-sol
             alias: gpt-6.2-sol
-          - name: copilot/gpt-6.2-astra
-            alias: gpt-6.2-astra
+          - name: copilot/gpt-6.3-astra
+            alias: gpt-6.3-astra
           - name: copilot/gpt-6.1-terra
             alias: gpt-6.1-terra
           - name: copilot/gpt-6-luna
@@ -164,9 +164,10 @@
           - gpt-5.6-luna
           - gpt-5.6-terra
           - gpt-5.6-sol
-          - gpt-6-sol
           - gpt-6.1-sol
           - gpt-6-astra
+          - gpt-6.2-astra
+          - gpt-daybreak-red-latest
         claude:
           - claude-3-5-haiku-20241022
           - claude-3-7-sonnet-20250219
@@ -197,6 +198,7 @@
           - copilot/gpt-6-astra
           - copilot/gpt-6-sol
           - copilot/gpt-6.1-sol
+          - copilot/gpt-6.2-astra
           - copilot/grok-4.6
           - copilot/mai-code-1.1-flash
 - anchor: "  disable-image-generation: false"

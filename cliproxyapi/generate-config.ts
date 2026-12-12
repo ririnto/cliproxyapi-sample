@@ -140,15 +140,14 @@ const readWindow = (value: unknown) => {
 
 const readRouteModel = (raw: unknown) => {
   const model = readMap(raw);
+  const contextWindow = model["max-context-length"];
   return {
     alias: readString(model.alias),
     name: readString(model.name),
     display_name: readString(model.display_name),
     efforts: readList(model.efforts).map(readString),
-    context_window:
-      model.context_window === undefined
-        ? undefined
-        : readWindow(model.context_window)
+    contextWindow:
+      contextWindow === undefined ? undefined : readWindow(contextWindow)
   };
 };
 
@@ -181,7 +180,15 @@ visit(modelsDocument, {
 });
 const modelConfig = readMap(modelsDocument.toJS());
 const defaultContextWindow = readWindow(
-  readMap(modelConfig.defaults).context_window
+  readMap(modelConfig.defaults)["max-context-length"]
+);
+const codexContextWindows = new Map(
+  readList(readMap(readMap(modelConfig.oauth).codex)["model-settings"]).map(
+    (raw) => {
+      const model = readMap(raw);
+      return [readString(model.name), readWindow(model["max-context-length"])];
+    }
+  )
 );
 const catalogUrl = readString(
   readList(modelConfig.sources)
@@ -217,7 +224,7 @@ const resolveRouteContextWindows = (catalog: CatalogModel[]) => {
   const modelsBySlug = new Map(catalog.map((model) => [model.slug, model]));
   const requestsByAlias = new Map<string, Set<number>>();
   for (const { models } of Object.values(apiKeys).flat()) {
-    for (const { alias, context_window: requested } of models) {
+    for (const { alias, contextWindow: requested } of models) {
       const requests = requestsByAlias.get(alias) ?? new Set<number>();
       requests.add(requested ?? defaultContextWindow);
       requestsByAlias.set(alias, requests);
@@ -354,13 +361,17 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     ])
   );
   const entries = new Map(catalog.map((model) => [model.slug, model]));
-  const codexContext = [...latestListedByLane.values()].map(({ slug }) => {
+  const codexSlugs = new Set([
+    ...Array.from(latestListedByLane.values(), ({ slug }) => slug),
+    ...codexContextWindows.keys()
+  ]);
+  const codexContext = Array.from(codexSlugs, (slug) => {
     const target = entries.get(slug);
     return {
       name: slug,
       "max-context-length": Math.min(
         readWindow(target?.max_context_window ?? target?.context_window),
-        defaultContextWindow
+        codexContextWindows.get(slug) ?? defaultContextWindow
       )
     };
   });

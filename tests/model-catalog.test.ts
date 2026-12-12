@@ -20,16 +20,19 @@ const codexExclusions = [
   "gpt-5.6-luna",
   "gpt-5.6-terra",
   "gpt-5.6-sol",
-  "gpt-6-sol",
   "gpt-6.1-sol",
-  "gpt-6-astra"
+  "gpt-6-astra",
+  "gpt-6.2-astra",
+  "gpt-daybreak-red-latest"
 ];
-const unlistedModels = [
+const retainedModels = [
   "gpt-5-astra",
   "gpt-6.3-astra",
+  "gpt-6-sol",
   "gpt-6-luna",
   "gpt-6.1-terra",
-  "gpt-6.2-sol"
+  "gpt-6.2-sol",
+  "gpt-daybreak-blue-latest"
 ];
 
 const withCatalog = (run: (staging: string) => void) => {
@@ -106,13 +109,7 @@ await test("changes the omitted model when only the exclusion list changes", () 
 
 await test("excludes the configured exact IDs and keeps unlisted IDs", () => {
   withCatalog((staging) => {
-    const sourceSlugs = [
-      ...codexExclusions,
-      "gpt-6.2-astra",
-      "gpt-daybreak-blue-latest",
-      "gpt-daybreak-red-latest",
-      ...unlistedModels
-    ];
+    const sourceSlugs = [...codexExclusions, ...retainedModels];
     const result = generate(
       staging,
       fs.readFileSync(
@@ -120,27 +117,39 @@ await test("excludes the configured exact IDs and keeps unlisted IDs", () => {
         "utf-8"
       ),
       JSON.stringify({
-        models: sourceSlugs.map((slug, priority) => ({ slug, priority }))
+        models: sourceSlugs.map((slug, priority) => ({
+          slug,
+          priority,
+          visibility: slug === "gpt-daybreak-blue-latest" ? "hide" : "list",
+          context_window: 272_000
+        }))
       })
     );
     assert.equal(result.status, 0, result.stderr);
     const models = parseDocument(readCatalog(staging)).get("models");
     assert.ok(isSeq(models));
-    assert.deepEqual(
-      models.items
-        .map((model) => {
-          assert.ok(isMap(model));
-          const slug = model.get("slug");
-          assert.ok(typeof slug === "string");
-          return slug;
-        })
-        .filter((slug) => sourceSlugs.includes(slug)),
-      unlistedModels
+    const bySlug = new Map(
+      models.items.map((model) => {
+        assert.ok(isMap(model));
+        return [model.get("slug"), model];
+      })
     );
+    assert.deepEqual(
+      sourceSlugs.filter((slug) => bySlug.has(slug)),
+      retainedModels
+    );
+    for (const slug of [
+      "gpt-6-sol",
+      "gpt-6-luna",
+      "gpt-daybreak-blue-latest"
+    ]) {
+      assert.equal(bySlug.get(slug)?.get("visibility"), "list");
+    }
+    assert.equal(bySlug.get("gpt-6.3-astra")?.get("context_window"), 272_000);
   });
 });
 
-await test("generates exactly the configured proxy exclusions with a newer astra", () => {
+await test("generates Codex OAuth exclusions and model context limits", () => {
   using staging = fs.mkdtempDisposableSync(
     path.join(root, ".model-catalog-test-")
   );
@@ -171,13 +180,12 @@ await test("generates exactly the configured proxy exclusions with a newer astra
       encoding: "utf-8",
       env: { ...process.env, TMPDIR: staging.path },
       input: JSON.stringify({
-        models: [...codexExclusions, "gpt-6.2-astra", ...unlistedModels].map(
-          (slug) => ({
-            slug,
-            visibility: "list",
-            context_window: 100_000
-          })
-        )
+        models: [...codexExclusions, ...retainedModels].map((slug) => ({
+          slug,
+          visibility: slug === "gpt-daybreak-blue-latest" ? "hide" : "list",
+          context_window: 272_000,
+          max_context_window: 872_000
+        }))
       })
     }
   );
@@ -188,6 +196,18 @@ await test("generates exactly the configured proxy exclusions with a newer astra
   const exclusions = sample.getIn(["oauth", "excluded-models", "codex"]);
   assert.ok(isSeq(exclusions));
   assert.deepEqual(exclusions.toJSON(), codexExclusions);
+  const settings = sample.getIn(["oauth", "settings", "codex"]);
+  assert.ok(isSeq(settings));
+  const windows = new Map(
+    settings.items.map((row) => {
+      assert.ok(isMap(row));
+      return [row.get("name"), row.get("max-context-length")];
+    })
+  );
+  assert.equal(windows.get("gpt-6.3-astra"), 272_000);
+  assert.equal(windows.get("gpt-6-sol"), 272_000);
+  assert.equal(windows.get("gpt-6-luna"), 272_000);
+  assert.equal(windows.get("gpt-daybreak-blue-latest"), 272_000);
 });
 
 await test("omits a base model even when the overrides name it", () => {

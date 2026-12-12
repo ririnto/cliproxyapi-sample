@@ -1256,7 +1256,7 @@ api-keys:
         - name: glm-5.4
           alias: glm-5.4
           display-name: GLM-5.4
-          max-context-length: 292000
+          max-context-length: 272000
           is-compat: true
           thinking:
             levels:
@@ -1268,7 +1268,7 @@ api-keys:
         - name: glm-5.3-flash
           alias: glm-5.3-flash
           display-name: GLM-5.3-Flash
-          max-context-length: 292000
+          max-context-length: 272000
           is-compat: true
           thinking:
             levels:
@@ -1286,7 +1286,7 @@ api-keys:
         - name: zai-glm-5-4
           alias: glm-5.4
           display-name: GLM-5.4
-          max-context-length: 292000
+          max-context-length: 272000
           is-compat: true
           thinking:
             levels:
@@ -1298,7 +1298,7 @@ api-keys:
         - name: zai-glm-5-3-flash
           alias: glm-5.3-flash
           display-name: GLM-5.3-Flash
-          max-context-length: 292000
+          max-context-length: 272000
           is-compat: true
           thinking:
             levels:
@@ -1310,7 +1310,7 @@ api-keys:
         - name: deepseek-v4-1-flash-1017
           alias: deepseek-v4.1-flash
           display-name: DeepSeek V4.1 Flash 1017
-          max-context-length: 292000
+          max-context-length: 272000
           is-compat: true
           thinking:
             levels:
@@ -1322,7 +1322,7 @@ api-keys:
         - name: mistral-large-4
           alias: mistral-large-4-0
           display-name: Mistral Large 4
-          max-context-length: 292000
+          max-context-length: 272000
           is-compat: true
           thinking:
             levels:
@@ -1408,8 +1408,8 @@ oauth:
     copilot:
       - name: copilot/gpt-6.2-sol
         alias: gpt-6.2-sol
-      - name: copilot/gpt-6.2-astra
-        alias: gpt-6.2-astra
+      - name: copilot/gpt-6.3-astra
+        alias: gpt-6.3-astra
       - name: copilot/gpt-6.1-terra
         alias: gpt-6.1-terra
       - name: copilot/gpt-6-luna
@@ -1449,13 +1449,17 @@ oauth:
   settings:
     codex:
       - name: gpt-6.3-astra
-        max-context-length: 292000
+        max-context-length: 272000
       - name: gpt-6.2-sol
-        max-context-length: 292000
+        max-context-length: 272000
       - name: gpt-6.1-terra
-        max-context-length: 292000
+        max-context-length: 272000
       - name: gpt-6-luna
-        max-context-length: 292000
+        max-context-length: 272000
+      - name: gpt-6-sol
+        max-context-length: 272000
+      - name: gpt-daybreak-blue-latest
+        max-context-length: 272000
     claude:
       - name: claude-fable-5-2
         max-context-length: 372000
@@ -1516,9 +1520,10 @@ oauth:
       - gpt-5.6-luna
       - gpt-5.6-terra
       - gpt-5.6-sol
-      - gpt-6-sol
       - gpt-6.1-sol
       - gpt-6-astra
+      - gpt-6.2-astra
+      - gpt-daybreak-red-latest
     claude:
       - claude-3-5-haiku-20241022
       - claude-3-7-sonnet-20250219
@@ -1549,6 +1554,7 @@ oauth:
       - copilot/gpt-6-astra
       - copilot/gpt-6-sol
       - copilot/gpt-6.1-sol
+      - copilot/gpt-6.2-astra
       - copilot/grok-4.6
       - copilot/mai-code-1.1-flash
 
