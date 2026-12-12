@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+import { text } from "node:stream/consumers";
+import type { TestContext } from "node:test";
+import { it, suite } from "node:test";
 
 import { isMap, isSeq, parseDocument } from "yaml";
 
@@ -35,83 +38,74 @@ const retainedModels = [
   "gpt-daybreak-blue-latest"
 ];
 
-const withCatalog = (run: (staging: string) => void) => {
-  using staging = fs.mkdtempDisposableSync(
+const stage = (t: TestContext) => {
+  const directory = fs.mkdtempDisposableSync(
     path.join(root, ".model-catalog-test-")
   );
+  t.after(() => {
+    directory.remove();
+  });
+  return directory.path;
+};
+
+const runGenerator = async (cwd: string, args: string[], input: string) => {
+  const child = spawn(process.execPath, [...args, "-"], {
+    cwd,
+    stdio: ["pipe", "ignore", "pipe"],
+    env: { ...process.env, TMPDIR: cwd }
+  });
+  child.stdin.end(input);
+  const [, stderr] = await Promise.all([
+    once(child, "close"),
+    text(child.stderr)
+  ]);
+  return { code: child.exitCode, stderr };
+};
+
+const catalogFixture = (t: TestContext) => {
+  const cwd = stage(t);
   fs.copyFileSync(
     path.join(root, ".codex", "generate-model-catalog.ts"),
-    path.join(staging.path, "generate-model-catalog.ts")
+    path.join(cwd, "generate-model-catalog.ts")
   );
-  run(staging.path);
+  return {
+    cwd,
+    generate: async (overrides: string, catalog = baseCatalog) => {
+      fs.writeFileSync(
+        path.join(cwd, "model_catalog.override.yaml"),
+        overrides
+      );
+      const { code, stderr } = await runGenerator(
+        cwd,
+        ["generate-model-catalog.ts"],
+        catalog
+      );
+      assert.equal(code, 0, stderr);
+      return fs.readFileSync(path.join(cwd, "model_catalog.json"), "utf-8");
+    }
+  };
 };
 
-const generate = (
-  staging: string,
-  overrides: string,
-  catalog = baseCatalog
-) => {
-  fs.writeFileSync(
-    path.join(staging, "model_catalog.override.yaml"),
-    overrides
-  );
-  return spawnSync(process.execPath, ["generate-model-catalog.ts", "-"], {
-    cwd: staging,
-    encoding: "utf-8",
-    env: { ...process.env, TMPDIR: staging },
-    input: catalog
-  });
-};
-
-const readCatalog = (staging: string) =>
-  fs.readFileSync(path.join(staging, "model_catalog.json"), "utf-8");
-
-await test("omits the named base model and preserves all other entries", () => {
-  withCatalog((staging) => {
-    const result = generate(
-      staging,
-      "excluded-models: [gpt-5.5]\nmodels: []\n"
+await suite("model generators", { concurrency: 2 }, async () => {
+  await it("keeps all base models with an empty exclusion list", async (t) => {
+    const output = await catalogFixture(t).generate(
+      "excluded-models: []\nmodels: []\n"
     );
-    assert.equal(result.status, 0, result.stderr);
-    const actual: unknown = JSON.parse(readCatalog(staging));
-    assert.deepEqual(actual, { models: base.models.slice(1) });
+    assert.deepEqual(JSON.parse(output), base);
   });
-});
 
-await test("keeps all base models with an empty exclusion list", () => {
-  withCatalog((staging) => {
-    const result = generate(staging, "excluded-models: []\nmodels: []\n");
-    assert.equal(result.status, 0, result.stderr);
-    const actual: unknown = JSON.parse(readCatalog(staging));
-    assert.deepEqual(actual, base);
+  await it("preserves the remaining entries when the exclusion changes", async (t) => {
+    const { generate } = catalogFixture(t);
+    const before = await generate("excluded-models: [gpt-5.5]\nmodels: []\n");
+    assert.deepEqual(JSON.parse(before), { models: base.models.slice(1) });
+
+    const after = await generate("excluded-models: [gpt-6-luna]\nmodels: []\n");
+    assert.deepEqual(JSON.parse(after), { models: base.models.slice(0, 2) });
   });
-});
 
-await test("changes the omitted model when only the exclusion list changes", () => {
-  withCatalog((staging) => {
-    const original = generate(
-      staging,
-      "excluded-models: [gpt-5.5]\nmodels: []\n"
-    );
-    assert.equal(original.status, 0, original.stderr);
-    const before: unknown = JSON.parse(readCatalog(staging));
-    assert.deepEqual(before, { models: base.models.slice(1) });
-
-    const changed = generate(
-      staging,
-      "excluded-models: [gpt-6-luna]\nmodels: []\n"
-    );
-    assert.equal(changed.status, 0, changed.stderr);
-    const after: unknown = JSON.parse(readCatalog(staging));
-    assert.deepEqual(after, { models: base.models.slice(0, 2) });
-  });
-});
-
-await test("applies model exclusions, visibility, context limits and input modalities", () => {
-  withCatalog((staging) => {
+  await it("applies model exclusions, visibility, context limits and input modalities", async (t) => {
     const sourceSlugs = [...codexExclusions, ...retainedModels];
-    const result = generate(
-      staging,
+    const output = await catalogFixture(t).generate(
       fs.readFileSync(
         path.join(root, ".codex", "model_catalog.override.yaml"),
         "utf-8"
@@ -126,8 +120,7 @@ await test("applies model exclusions, visibility, context limits and input modal
         }))
       })
     );
-    assert.equal(result.status, 0, result.stderr);
-    const models = parseDocument(readCatalog(staging)).get("models");
+    const models = parseDocument(output).get("models");
     assert.ok(isSeq(models));
     const bySlug = new Map(
       models.items.map((model) => {
@@ -158,39 +151,20 @@ await test("applies model exclusions, visibility, context limits and input modal
     }
     assert.equal(bySlug.get("gpt-6.3-astra")?.get("context_window"), 272_000);
   });
-});
 
-await test("generates Codex OAuth exclusions and model context limits", () => {
-  using staging = fs.mkdtempDisposableSync(
-    path.join(root, ".model-catalog-test-")
-  );
-  fs.cpSync(
-    path.join(root, "cliproxyapi"),
-    path.join(staging.path, "cliproxyapi"),
-    {
+  await it("generates Codex OAuth exclusions and model context limits", async (t) => {
+    const cwd = stage(t);
+    fs.cpSync(path.join(root, "cliproxyapi"), path.join(cwd, "cliproxyapi"), {
       recursive: true
-    }
-  );
-  const template = fs.readFileSync(
-    new URL("fixtures/cliproxyapi-upstream.yaml", import.meta.url),
-    "utf-8"
-  );
-  const serveTemplate = `
-    globalThis.fetch = async () => new Response(${JSON.stringify(template)});
-  `;
-  const result = spawnSync(
-    process.execPath,
-    [
-      "--import",
-      `data:text/javascript,${encodeURIComponent(serveTemplate)}`,
-      "cliproxyapi/generate-config.ts",
-      "-"
-    ],
-    {
-      cwd: staging.path,
-      encoding: "utf-8",
-      env: { ...process.env, TMPDIR: staging.path },
-      input: JSON.stringify({
+    });
+    const { code, stderr } = await runGenerator(
+      cwd,
+      [
+        "--import",
+        new URL("fixtures/cliproxyapi-upstream.ts", import.meta.url).href,
+        "cliproxyapi/generate-config.ts"
+      ],
+      JSON.stringify({
         models: [...codexExclusions, ...retainedModels].map((slug) => ({
           slug,
           visibility: slug === "gpt-daybreak-blue-latest" ? "hide" : "list",
@@ -198,56 +172,51 @@ await test("generates Codex OAuth exclusions and model context limits", () => {
           max_context_window: 872_000
         }))
       })
-    }
-  );
-  assert.equal(result.status, 0, result.stderr);
-  const sample = parseDocument(
-    fs.readFileSync(path.join(staging.path, "config.example.yaml"), "utf-8")
-  );
-  const exclusions = sample.getIn(["oauth", "excluded-models", "codex"]);
-  assert.ok(isSeq(exclusions));
-  assert.deepEqual(exclusions.toJSON(), codexExclusions);
-  const settings = sample.getIn(["oauth", "settings", "codex"]);
-  assert.ok(isSeq(settings));
-  const windows = new Map(
-    settings.items.map((row) => {
-      assert.ok(isMap(row));
-      return [row.get("name"), row.get("max-context-length")];
-    })
-  );
-  assert.equal(windows.get("gpt-6.3-astra"), 272_000);
-  assert.equal(windows.get("gpt-6-sol"), 272_000);
-  assert.equal(windows.get("gpt-6-luna"), 272_000);
-  assert.equal(windows.get("gpt-daybreak-blue-latest"), 272_000);
-});
+    );
+    assert.equal(code, 0, stderr);
+    const sample = parseDocument(
+      fs.readFileSync(path.join(cwd, "config.example.yaml"), "utf-8")
+    );
+    const exclusions = sample.getIn(["oauth", "excluded-models", "codex"]);
+    assert.ok(isSeq(exclusions));
+    assert.deepEqual(exclusions.toJSON(), codexExclusions);
+    const settings = sample.getIn(["oauth", "settings", "codex"]);
+    assert.ok(isSeq(settings));
+    const windows = new Map(
+      settings.items.map((row) => {
+        assert.ok(isMap(row));
+        return [row.get("name"), row.get("max-context-length")];
+      })
+    );
+    assert.equal(windows.get("gpt-6.3-astra"), 272_000);
+    assert.equal(windows.get("gpt-6-sol"), 272_000);
+    assert.equal(windows.get("gpt-6-luna"), 272_000);
+    assert.equal(windows.get("gpt-daybreak-blue-latest"), 272_000);
+  });
 
-await test("omits a base model even when the overrides name it", () => {
-  withCatalog((staging) => {
-    const result = generate(
-      staging,
+  await it("excludes a model even when an override makes it visible", async (t) => {
+    const output = await catalogFixture(t).generate(
       "excluded-models: [gpt-5.5]\nmodels:\n  - slug: gpt-5.5\n    visibility: list\n"
     );
-    assert.equal(result.status, 0, result.stderr);
-    const actual: unknown = JSON.parse(readCatalog(staging));
-    assert.deepEqual(actual, { models: base.models.slice(1) });
+    assert.deepEqual(JSON.parse(output), { models: base.models.slice(1) });
   });
-});
 
-await test("rejects an exclusion absent from the base catalog", () => {
-  withCatalog((staging) => {
-    const result = generate(
-      staging,
+  await it("rejects an unknown exclusion without writing a catalog", async (t) => {
+    const { cwd } = catalogFixture(t);
+    fs.writeFileSync(
+      path.join(cwd, "model_catalog.override.yaml"),
       "excluded-models: [unknown-model]\nmodels: []\n"
     );
-    assert.equal(result.status, 1);
-    assert.ok(
-      result.stderr
-        .split("\n")
-        .includes("Error: Unknown base model in excluded-models: unknown-model")
+    const { code, stderr } = await runGenerator(
+      cwd,
+      ["generate-model-catalog.ts"],
+      baseCatalog
     );
-    assert.equal(
-      fs.existsSync(path.join(staging, "model_catalog.json")),
-      false
+    assert.equal(code, 1, stderr);
+    assert.match(
+      stderr,
+      /^Error: Unknown base model in excluded-models: unknown-model$/mu
     );
+    assert.equal(fs.existsSync(path.join(cwd, "model_catalog.json")), false);
   });
 });

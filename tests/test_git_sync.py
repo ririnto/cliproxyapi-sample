@@ -79,9 +79,10 @@ class GitSyncTest(unittest.TestCase):
         self.sync()
 
         for checkout in (self.clone, linked):
-            self.assert_tip(checkout, "HEAD", tip)
-            self.assert_tip(checkout, "@{upstream}", tip)
-            self.assertEqual((checkout / "upstream.txt").read_text(), "new upstream content\n")
+            with self.subTest(checkout=checkout.name):
+                self.assert_tip(checkout, "HEAD", tip)
+                self.assert_tip(checkout, "@{upstream}", tip)
+                self.assertEqual((checkout / "upstream.txt").read_text(), "new upstream content\n")
 
     def test_refuses_divergent_worktree_and_updates_other_clone(self):
         linked = self.linked_worktree()
