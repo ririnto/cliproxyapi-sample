@@ -25,6 +25,9 @@ client:
 upstream:
   claude:
     tool-search: false
+#           support-configuration-update: false
+#           thinking:              # optional: exact thinking capability for this configured model
+#             levels: ["xhigh", "high", "medium", "low"]
 #         - name: "kimi-k2.5"
 #           alias: "claude-opus-4.66"
 
