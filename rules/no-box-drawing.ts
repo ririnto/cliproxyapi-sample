@@ -2,9 +2,6 @@ import type { Rule } from "markdownlint";
 
 const boxDrawingPattern = /(?<boxDrawing>[\u2500-\u257F])/u;
 
-/**
- * Markdownlint rule rejecting Unicode box drawing characters for ESM and CommonJS loaders.
- */
 const rule: Rule = {
   description: "Unicode box drawing characters are not allowed in Markdown",
   function: (params, onError) => {
