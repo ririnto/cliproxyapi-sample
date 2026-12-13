@@ -603,7 +603,10 @@ export const createUsageCache =
       const { snapshot, retryAt } = await fetchUsage(options, fetchSnapshot);
       const fetchedAt = nowValue(options.now);
       const nextAttemptAt = Math.max(
-        fetchedAt + failureDelay(ttl, Number(prior.row?.failures ?? 0)),
+        fetchedAt +
+          (snapshot === null
+            ? failureDelay(ttl, Number(prior.row?.failures ?? 0))
+            : ttl),
         retryAt
       );
       const result = await retryBusy(
