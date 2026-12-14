@@ -2,11 +2,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "run-p --continue-on-error check:*",
+    "check": "run-p check:*",
     "check:cliproxyapi": "node cliproxyapi/generate-config.ts --check",
     "check:markdownlint-cli2": "markdownlint-cli2",
     "check:model-catalog": "node .codex/generate-model-catalog.ts --check",
-    "check:types": "tsc --noEmit",
+    "check:tsc": "tsc --noEmit",
     "check:typescript-scripts": "node scripts/check-typescript-scripts.ts",
     "check:ultracite": "ultracite check",
     "explain:route": "node cliproxyapi/explain-route.ts",
