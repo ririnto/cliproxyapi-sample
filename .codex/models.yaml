@@ -1,0 +1,139 @@
+defaults:
+  context_window: 272000
+excluded-models:
+  - gpt-5.5
+  - gpt-5.6-luna
+  - gpt-5.6-terra
+  - gpt-5.6-sol
+  - gpt-6.1-sol
+  - gpt-6-astra
+  - gpt-6.2-astra
+  - gpt-daybreak-red-latest
+models:
+  - slug: gpt-6.3-astra
+    context_window: 272000
+  - slug: gpt-6-sol
+    visibility: list
+  - slug: gpt-6-luna
+    exclude-effort:
+      - max
+  - slug: gpt-daybreak-blue-latest
+    visibility: list
+  - slug: glm-5.4
+    input_modalities:
+      - text
+      - image
+    context_window: 272000
+    display_name: GLM-5.4
+    description: Multimodal GLM flagship model for coding, agents, and complex project delivery
+    supported_reasoning_levels:
+      - effort: low
+        description: Lightweight Reasoning
+      - effort: high
+        description: Enhanced Reasoning
+      - effort: max
+        description: Deep Reasoning
+    available_in_plans: []
+    service_tiers: []
+    additional_speed_tiers: []
+    experimental_supported_tools: []
+    apply_patch_tool_type: null
+    tool_mode: direct
+    default_reasoning_level: low
+  - slug: glm-5.3-flash
+    input_modalities:
+      - text
+      - image
+    context_window: 272000
+    display_name: GLM-5.3-Flash
+    description: Native multimodal GLM model for efficient coding and long-horizon agent tasks
+    supported_reasoning_levels:
+      - effort: low
+        description: Lightweight Reasoning
+      - effort: high
+        description: Enhanced Reasoning
+      - effort: max
+        description: Deep Reasoning
+    available_in_plans: []
+    service_tiers: []
+    additional_speed_tiers: []
+    experimental_supported_tools: []
+    apply_patch_tool_type: null
+    tool_mode: direct
+    default_reasoning_level: low
+  - slug: deepseek-v4.1-flash
+    context_window: 272000
+    display_name: DeepSeek V4.1 Flash 1017
+    description: DeepSeek reasoning model for coding and agent workflows
+    max_context_window: 1048576
+    default_reasoning_level: high
+    supported_reasoning_levels:
+      - effort: low
+        description: Lightweight Reasoning
+      - effort: high
+        description: Enhanced Reasoning
+      - effort: max
+        description: Deep Reasoning
+    available_in_plans: []
+    service_tiers: []
+    additional_speed_tiers: []
+    experimental_supported_tools: []
+    apply_patch_tool_type: null
+    tool_mode: direct
+    prefer_websockets: false
+  - slug: mistral-large-4-0
+    context_window: 272000
+    display_name: Mistral Large 4
+    description: Mistral reasoning model for coding and agent workflows
+    max_context_window: 1048576
+    default_reasoning_level: high
+    supported_reasoning_levels:
+      - effort: low
+        description: Lightweight Reasoning
+      - effort: medium
+        description: Balanced Reasoning
+      - effort: high
+        description: Enhanced Reasoning
+    available_in_plans: []
+    service_tiers: []
+    additional_speed_tiers: []
+    experimental_supported_tools: []
+    apply_patch_tool_type: null
+    tool_mode: direct
+    prefer_websockets: false
+  - slug: mai-code-2
+    display_name: MAI Code 2
+    description: Microsoft coding model for multi-file changes and repository-wide reasoning
+    context_window: 372000
+    max_context_window: 1050000
+    default_reasoning_level: medium
+    supported_reasoning_levels:
+      - low
+      - medium
+      - high
+      - xhigh
+      - max
+    available_in_plans: []
+    service_tiers: []
+    additional_speed_tiers: []
+    experimental_supported_tools: []
+    apply_patch_tool_type: null
+    tool_mode: direct
+  - slug: mai-code-2-flash
+    display_name: MAI Code 2 Flash
+    description: Microsoft coding model for targeted edits and routine fixes
+    context_window: 372000
+    max_context_window: 1050000
+    default_reasoning_level: medium
+    supported_reasoning_levels:
+      - low
+      - medium
+      - high
+      - xhigh
+      - max
+    available_in_plans: []
+    service_tiers: []
+    additional_speed_tiers: []
+    experimental_supported_tools: []
+    apply_patch_tool_type: null
+    tool_mode: direct

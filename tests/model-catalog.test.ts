@@ -7,7 +7,7 @@ import { text } from "node:stream/consumers";
 import type { TestContext } from "node:test";
 import { it, suite } from "node:test";
 
-import { isMap, isSeq, parseDocument } from "yaml";
+import { isMap, isSeq, parseDocument, stringify } from "yaml";
 
 const root = path.resolve(import.meta.dirname, "..");
 const base = {
@@ -118,7 +118,7 @@ const checkRoute = async (
 const catalogFixture = (t: TestContext) => {
   const cwd = stage(t);
   const script = "generate-model-catalog.ts";
-  const policy = path.join(cwd, "model_catalog.override.json");
+  const policy = path.join(cwd, "models.yaml");
   const output = path.join(cwd, "model_catalog.json");
   fs.copyFileSync(path.join(root, ".codex", script), path.join(cwd, script));
   return {
@@ -128,7 +128,7 @@ const catalogFixture = (t: TestContext) => {
     run: async (args: string[], input?: string) =>
       await runNode(cwd, [script, ...args], input),
     generate: async (overrides: unknown, catalog = baseCatalog) => {
-      fs.writeFileSync(policy, JSON.stringify(overrides));
+      fs.writeFileSync(policy, stringify(overrides));
       const { code, stderr } = await runNode(cwd, [script, "-"], catalog);
       assert.equal(code, 0, stderr);
       return fs.readFileSync(output, "utf-8");
@@ -323,7 +323,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
     fs.writeFileSync(path.join(cwd, "upstream.json"), baseCatalog);
     fs.writeFileSync(
       policy,
-      JSON.stringify({ models: [{ slug: "gpt-5.5", display_name: "Edited" }] })
+      "models:\n  - slug: gpt-5.5\n    display_name: Edited\n"
     );
     const stale = await run(["--check", "upstream.json"]);
     assert.equal(stale.code, 1, stale.stderr);
@@ -371,7 +371,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
     void it(`preserves the picker on invalid policy: ${name}`, async (t) => {
       const { policy, output, run } = catalogFixture(t);
       fs.writeFileSync(output, baseCatalog);
-      fs.writeFileSync(policy, JSON.stringify({ models: invalid }));
+      fs.writeFileSync(policy, stringify({ models: invalid }));
       const result = await run(["-"], JSON.stringify({ models: [luna] }));
       assert.equal(result.code, 1);
       if (name === "default" || name === "unsupported") {
@@ -381,9 +381,25 @@ await suite("model generators", { concurrency: 2 }, async () => {
     });
   }
 
+  for (const [name, yaml] of Object.entries({
+    duplicate: "models: []\nmodels: []",
+    complexKey: "models: []\n? [defaults]\n: {}",
+    alias: "excluded-models: &empty []\nmodels: *empty",
+    tag: "models: !custom []"
+  })) {
+    void it(`preserves the picker on invalid YAML: ${name}`, async (t) => {
+      const { policy, output, run } = catalogFixture(t);
+      fs.writeFileSync(output, "previous");
+      fs.writeFileSync(policy, yaml);
+      const result = await run(["-"], baseCatalog);
+      assert.equal(result.code, 1, result.stderr);
+      assert.equal(fs.readFileSync(output, "utf-8"), "previous");
+    });
+  }
+
   await it("rejects duplicate upstream slugs before writing a picker", async (t) => {
     const { policy, output, run } = catalogFixture(t);
-    fs.writeFileSync(policy, '{"models":[]}');
+    fs.writeFileSync(policy, "models: []");
     const result = await run(["-"], JSON.stringify({ models: [luna, luna] }));
     assert.equal(result.code, 1);
     assert.equal(fs.existsSync(output), false);
@@ -391,13 +407,10 @@ await suite("model generators", { concurrency: 2 }, async () => {
 
   await it("applies model exclusions, visibility, context limits and input modalities", async (t) => {
     const sourceSlugs = [...codexExclusions, ...retainedModels];
-    const output = await catalogFixture(t).generate(
-      JSON.parse(
-        fs.readFileSync(
-          path.join(root, ".codex", "model_catalog.override.json"),
-          "utf-8"
-        )
-      ),
+    const { policy, run, output } = catalogFixture(t);
+    fs.copyFileSync(path.join(root, ".codex", "models.yaml"), policy);
+    const result = await run(
+      ["-"],
       JSON.stringify({
         models: sourceSlugs.map((slug, priority) => ({
           slug,
@@ -410,7 +423,8 @@ await suite("model generators", { concurrency: 2 }, async () => {
         }))
       })
     );
-    const picker: unknown = JSON.parse(output);
+    assert.equal(result.code, 0, result.stderr);
+    const picker: unknown = JSON.parse(fs.readFileSync(output, "utf-8"));
     assert.ok(
       picker !== null && typeof picker === "object" && "models" in picker
     );
@@ -584,21 +598,14 @@ await suite("model generators", { concurrency: 2 }, async () => {
   });
 
   await it("rejects an unknown exclusion without writing a catalog", async (t) => {
-    const { cwd } = catalogFixture(t);
-    fs.writeFileSync(
-      path.join(cwd, "model_catalog.override.json"),
-      JSON.stringify({ "excluded-models": ["unknown-model"], models: [] })
-    );
-    const { code, stderr } = await runNode(
-      cwd,
-      ["generate-model-catalog.ts", "-"],
-      baseCatalog
-    );
+    const { policy, output, run } = catalogFixture(t);
+    fs.writeFileSync(policy, "excluded-models: [unknown-model]\nmodels: []\n");
+    const { code, stderr } = await run(["-"], baseCatalog);
     assert.equal(code, 1, stderr);
     assert.match(
       stderr,
       /^Error: Unknown base model in excluded-models: unknown-model$/mu
     );
-    assert.equal(fs.existsSync(path.join(cwd, "model_catalog.json")), false);
+    assert.equal(fs.existsSync(output), false);
   });
 });
