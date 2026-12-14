@@ -96,6 +96,14 @@ url = "https://mcp.context7.com/mcp"
 default_tools_approval_mode = "approve"
 url = "https://mcp.grep.app"
 
+[mcp_servers.lean]
+command = "npx"
+args = ["--yes", "--ignore-scripts", "@lean-mcp/lean-mcp@lean-4.38.0"]
+default_tools_approval_mode = "prompt"
+env_vars = ["LEAN_PLUGIN_PROJECT", "LEAN_SYSROOT"]
+startup_timeout_sec = 60
+tool_timeout_sec = 300
+
 [memories]
 consolidation_model = "gpt-6.1-terra"
 disable_on_external_context = true
@@ -127,6 +135,9 @@ enabled = false
 enabled = false
 
 [plugins."kotest-skills@created-by-me-remote"]
+enabled = false
+
+[plugins."lean-mcp@created-by-me-remote"]
 enabled = false
 
 [plugins."modern-web-guidance@created-by-me-remote"]
