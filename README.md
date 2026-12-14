@@ -237,13 +237,25 @@ NODE_USE_SYSTEM_CA = "1"
 새 Codex 세션에서 `/model`을 열어 `gpt-6.3-astra`, `gpt-6.1-terra`, `gpt-6.2-sol`, GLM-5.4, GLM-5.3-Flash, DeepSeek V4.1 Flash 1017, Mistral Large 4가 표시되는지 확인한다.
 
 전체 파일을 적용하면 `approval_policy = "never"`와 `sandbox_mode = "danger-full-access"`도 적용된다.
-Codex는 사용자 승인 요청을 띄우지 않으며, 실행한 명령은 사용자 권한으로 파일과 네트워크에 접근한다.
-앱 도구와 설정에 포함된 MCP 서버의 도구도 기본 승인 모드를 `approve`로 사용한다.
+Codex가 실행한 셸 명령은 사용자 권한으로 파일과 네트워크에 접근한다.
+앱과 Context7, grep_app의 도구는 기본 승인 모드가 `approve`이고 Lean 도구는 `prompt`다.
 [OpenCode V2 설정](opencode.json)은 모든 작업과 리소스에 `allow`를 지정한다.
 두 클라이언트의 유효 권한은 프로젝트 신뢰 및 조직 정책의 영향도 받는다.
 
 - [Codex 설정 참조](https://developers.openai.com/codex/config-reference/)
 - [OpenCode 권한](https://opencode.ai/docs/permissions/)
+
+## Codex에서 Lean MCP 사용하기
+
+[Codex 설정](.codex/config.toml)의 `[mcp_servers.lean]`은 Node.js 24 이상의 `npx`로 [Lean MCP](https://github.com/ririnto/lean-plugin/blob/68d4fed7ab8e716a2a8ed1e4b75229d9f7f90df3/README.md)를 실행한다.
+중복 등록을 피하려면 `lean-mcp@created-by-me-remote` 플러그인은 비활성 상태로 둔다.
+Codex를 시작하기 전에 다음 환경 변수를 서로 포함하지 않는 별도 디렉터리의 절대 경로로 지정한다.
+
+- `LEAN_PLUGIN_PROJECT`에는 `lake-manifest.json`과 `lakefile.toml` 또는 `lakefile.lean`이 있는 승인된 전용 Lake 프로젝트를 지정한다.
+- `LEAN_SYSROOT`에는 공식 Lean `4.38.0-nightly-2026-12-09` 배포본을 압축 해제한 디렉터리를 지정한다.
+
+Linux에서는 `/usr/bin/bwrap`에 Bubblewrap이 필요하다.
+macOS에서 `lean_verify`는 Lake의 Seatbelt 샌드박스를 사용하며 의존성을 해석할 때 네트워크에 접근할 수 있다.
 
 ## Freehand 설정 설치
 

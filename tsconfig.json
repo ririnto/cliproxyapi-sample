@@ -2,8 +2,8 @@
   "extends": "@tsconfig/node-lts/tsconfig.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
-    "allowJs": true,
     "checkJs": true,
+    "lib": ["ES2024"],
     "noEmit": true
   },
   "include": ["**/*", ".claude/**/*", ".codex/**/*"]
