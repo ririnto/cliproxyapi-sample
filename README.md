@@ -195,6 +195,8 @@ Claude OAuth와 Copilot은 위 표의 요청 모델 ID를 공유한다.
 하위 에이전트의 기본 모델은 `gpt-6.1-terra`이고 추론 강도는 `medium`이다.
 동시에 열 수 있는 하위 에이전트는 주 에이전트를 제외하고 최대 12개다.
 응답 도중 추가 지시를 보내도 진행 중인 응답을 즉시 중단하지 않도록 `instant_interrupt`를 `false`로 설정한다.
+`defer_mailbox_preemption = true`로 설정하면 다른 에이전트의 메시지가 도착해도 추론, 진행 상황 안내 또는 부분 답변이 끝나는 시점에 현재 응답을 중단하지 않는다.
+대기 중인 에이전트 메시지는 다음 모델 요청에 포함된다.
 사용자 설정으로 적용하려면 먼저 카탈로그를 복사한다.
 
 ```sh
@@ -221,6 +223,7 @@ default_subagent_reasoning_effort = "medium"
 max_concurrent_threads_per_session = 12
 
 [features]
+defer_mailbox_preemption = true
 instant_interrupt = false
 
 [model_providers.openai]
