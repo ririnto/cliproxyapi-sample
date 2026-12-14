@@ -484,15 +484,15 @@ models:
 
 기여 시 [공통 개발 지침](.agents/engineering.md)을 참고한다.
 [package.json](package.json)에 지정된 Node.js와 pnpm을 사용한다.
-`git-sync` 테스트에는 uv와 Python 3.11 이상이 필요하다.
-`uv run poe test`는 임시 Git 저장소에서 [.local/bin/git-sync](.local/bin/git-sync)를 실행한다.
+`git-sync` 테스트에는 uv, Python 3.11 이상, Git, `fd` 또는 `fdfind`가 필요하다.
+`poe check:test`는 임시 Git 저장소에서 [.local/bin/git-sync](.local/bin/git-sync)를 실행한다.
 
 ```sh
 pnpm install --frozen-lockfile
 node --test tests/model-catalog.test.ts
-uv run poe test
+uv run --locked poe check:test
 pnpm pre-push
 ```
 
 [CI](.github/workflows/checks.yml)는 `pnpm install --frozen-lockfile`과 `pnpm pre-push`만 실행한다.
-`node --test tests/model-catalog.test.ts`와 `uv run poe test`는 로컬에서 실행한다.
+`node --test tests/model-catalog.test.ts`와 `poe check:test`는 로컬에서 실행한다.
