@@ -61,7 +61,6 @@
             params:
               reasoning.context: current_turn
         filter:
-          # @effort-filters
           - models:
               - name: github_copilot/gpt-*
                 protocol: codex

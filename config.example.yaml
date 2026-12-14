@@ -524,35 +524,6 @@ requests:
           reasoning.context: current_turn
     filter:
       - models:
-          - name: gpt-6-luna
-            protocol: codex
-            match:
-              - reasoning.effort: max
-        params:
-          - reasoning.effort
-      - models:
-          - name: gpt-6-luna
-            protocol: openai-response
-            match:
-              - reasoning.effort: max
-          - name: copilot/gpt-6-luna
-            protocol: openai-response
-            match:
-              - reasoning.effort: max
-        params:
-          - reasoning.effort
-      - models:
-          - name: gpt-6-luna
-            protocol: openai
-            match:
-              - reasoning_effort: max
-          - name: copilot/gpt-6-luna
-            protocol: openai
-            match:
-              - reasoning_effort: max
-        params:
-          - reasoning_effort
-      - models:
           - name: github_copilot/gpt-*
             protocol: codex
           - name: copilot/gpt-*

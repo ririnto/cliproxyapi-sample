@@ -81,15 +81,14 @@ const proxyFixture = (t: TestContext) => {
   return cwd;
 };
 
-const generateProxy = async (cwd: string, check = false) =>
+const generateProxy = async (cwd: string) =>
   await runNode(
     cwd,
     [
       "--import",
       new URL("fixtures/cliproxyapi-upstream.ts", import.meta.url).href,
       "cliproxyapi/generate-config.ts",
-      "-",
-      ...(check ? ["--check"] : [])
+      "-"
     ],
     JSON.stringify({
       models: [...codexExclusions, ...retainedModels].map((slug) => ({
@@ -197,12 +196,25 @@ await suite("model generators", { concurrency: 2 }, async () => {
     });
   });
 
-  await it("preserves upstream descriptions and normalizes shorthand levels", async (t) => {
-    const output = await catalogFixture(t).generate(
-      { models: [] },
-      JSON.stringify({ models: [luna] })
+  await it("excludes multiple levels from another model without changing Luna or metadata", async (t) => {
+    const alternate = {
+      ...luna,
+      slug: "alternate",
+      priority: 8,
+      extra: { source: "fixture" },
+      supported_reasoning_levels: [
+        { effort: "low", description: "Fast" },
+        ...luna.supported_reasoning_levels,
+        { effort: "xhigh", description: "Thorough" }
+      ]
+    };
+    const { generate } = catalogFixture(t);
+    const catalog = JSON.stringify({ models: [luna, alternate] });
+    const result = await generate(
+      { models: [{ slug: alternate.slug, "exclude-effort": ["max", "high"] }] },
+      catalog
     );
-    assert.deepEqual(JSON.parse(output), {
+    assert.deepEqual(JSON.parse(result), {
       models: [
         {
           ...luna,
@@ -211,6 +223,56 @@ await suite("model generators", { concurrency: 2 }, async () => {
             { effort: "high", description: "high" },
             { effort: "max", description: "max" }
           ]
+        },
+        {
+          ...alternate,
+          supported_reasoning_levels: [
+            alternate.supported_reasoning_levels[0],
+            luna.supported_reasoning_levels[0],
+            alternate.supported_reasoning_levels[4]
+          ]
+        }
+      ]
+    });
+  });
+
+  await it("filters mixed upstream levels and respects an explicit replacement default after overrides", async (t) => {
+    const { generate } = catalogFixture(t);
+    const catalog = JSON.stringify({ models: [luna] });
+    const filtered = await generate(
+      { models: [{ slug: luna.slug, "exclude-effort": ["max"] }] },
+      catalog
+    );
+    assert.deepEqual(JSON.parse(filtered), {
+      models: [
+        {
+          ...luna,
+          supported_reasoning_levels: [
+            luna.supported_reasoning_levels[0],
+            { effort: "high", description: "high" }
+          ]
+        }
+      ]
+    });
+    const override = await generate(
+      {
+        models: [
+          {
+            slug: luna.slug,
+            supported_reasoning_levels: ["medium", "low"],
+            default_reasoning_level: "low",
+            "exclude-effort": ["medium"]
+          }
+        ]
+      },
+      catalog
+    );
+    assert.deepEqual(JSON.parse(override), {
+      models: [
+        {
+          ...luna,
+          default_reasoning_level: "low",
+          supported_reasoning_levels: [{ effort: "low", description: "low" }]
         }
       ]
     });
@@ -298,7 +360,13 @@ await suite("model generators", { concurrency: 2 }, async () => {
     unsupported: [{ slug: luna.slug, default_reasoning_level: "low" }],
     capability: [{ slug: luna.slug, supports_image_detail_original: "false" }],
     field: [{ slug: luna.slug, visiblity: "hide" }],
-    proxyDirective: [{ slug: luna.slug, "exclude-effort": ["max"] }]
+    misspelled: [{ slug: luna.slug, exclude_effort: ["max"] }],
+    typo: [{ slug: luna.slug, "exclude-effort": ["mx"] }],
+    scalar: [{ slug: luna.slug, "exclude-effort": "max" }],
+    empty: [{ slug: luna.slug, "exclude-effort": [] }],
+    duplicateEffort: [{ slug: luna.slug, "exclude-effort": ["max", "max"] }],
+    default: [{ slug: luna.slug, "exclude-effort": ["medium"] }],
+    all: [{ slug: luna.slug, "exclude-effort": ["medium", "high", "max"] }]
   })) {
     void it(`preserves the picker on invalid policy: ${name}`, async (t) => {
       const { policy, output, run } = catalogFixture(t);
@@ -306,7 +374,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
       fs.writeFileSync(policy, JSON.stringify({ models: invalid }));
       const result = await run(["-"], JSON.stringify({ models: [luna] }));
       assert.equal(result.code, 1);
-      if (name === "unsupported") {
+      if (name === "default" || name === "unsupported") {
         assert.match(result.stderr, /default_reasoning_level.*gpt-6-luna/u);
       }
       assert.equal(fs.readFileSync(output, "utf-8"), baseCatalog);
@@ -380,7 +448,10 @@ await suite("model generators", { concurrency: 2 }, async () => {
     for (const slug of ["gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"]) {
       const model = bySlug.get(slug);
       assert.ok(model && "supported_reasoning_levels" in model);
-      const expected = ["low", "medium", "high", "xhigh", "max"];
+      const expected =
+        slug === "gpt-6-luna"
+          ? ["low", "medium", "high", "xhigh"]
+          : ["low", "medium", "high", "xhigh", "max"];
       assert.deepEqual(
         model.supported_reasoning_levels,
         expected.map((effort) => ({ effort, description: effort }))
@@ -406,30 +477,6 @@ await suite("model generators", { concurrency: 2 }, async () => {
     const file = path.join(cwd, "config.example.yaml");
     const generated = fs.readFileSync(file, "utf-8");
     const sample = parseDocument(generated);
-    assert.doesNotMatch(generated, /exclude-effort/u);
-    const filters = sample.getIn(["requests", "payload", "filter"]);
-    assert.ok(isSeq(filters));
-    const rules = filters.toJSON();
-    for (const [protocol, names, field] of [
-      ["codex", ["gpt-6-luna"], "reasoning.effort"],
-      [
-        "openai-response",
-        ["gpt-6-luna", "copilot/gpt-6-luna"],
-        "reasoning.effort"
-      ],
-      ["openai", ["gpt-6-luna", "copilot/gpt-6-luna"], "reasoning_effort"]
-    ] as const) {
-      assert.partialDeepStrictEqual(rules, [
-        {
-          models: names.map((name) => ({
-            name,
-            protocol,
-            match: [{ [field]: "max" }]
-          })),
-          params: [field]
-        }
-      ]);
-    }
     const exclusions = sample.getIn(["oauth", "excluded-models", "codex"]);
     assert.ok(isSeq(exclusions));
     assert.deepEqual(exclusions.toJSON(), codexExclusions);
@@ -466,173 +513,20 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.equal(fs.readFileSync(file, "utf-8"), generated);
   });
 
-  const lunaSetting = "        exclude-effort: [max]";
-  for (const [name, peer, protocol, field] of [
-    ["glm-5.4", "zai-glm-5-4", "claude", "output_config.effort"],
-    ["zai-glm-5-4", "glm-5.4", "openai", "reasoning_effort"]
-  ] as const) {
-    void it(`limits exclusions to the ${protocol} route sharing glm-5.4`, async (t) => {
-      const cwd = proxyFixture(t);
-      const source = path.join(cwd, "cliproxyapi/models.yaml");
-      const file = path.join(cwd, "config.example.yaml");
-      const original = fs
-        .readFileSync(source, "utf-8")
-        .replace(lunaSetting, "");
-      fs.writeFileSync(
-        source,
-        original.replace(
-          `name: ${name}\n`,
-          `name: ${name}\n          exclude-effort: [medium, xhigh]\n`
-        )
-      );
-      const result = await generateProxy(cwd);
-      assert.equal(result.code, 0, result.stderr);
-      const generated = fs.readFileSync(file, "utf-8");
-      assert.doesNotMatch(generated, /exclude-effort/u);
-      const doc = parseDocument(generated);
-      const filters = doc.getIn(["requests", "payload", "filter"]);
-      assert.ok(isSeq(filters));
-      const overrides = doc.getIn(["requests", "payload", "override"]);
-      assert.ok(isSeq(overrides));
-      const names = new Set(
-        overrides.items.flatMap((rule) => {
-          assert.ok(isMap(rule));
-          const models = rule.get("models");
-          assert.ok(isSeq(models));
-          return models.items.map((item) => {
-            assert.ok(isMap(item));
-            return item.get("name");
-          });
-        })
-      );
-      assert.ok(names.has(peer));
-      assert.ok(!names.has(name));
-      fs.writeFileSync(source, original);
-      const stale = await generateProxy(cwd, true);
-      assert.equal(stale.code, 1);
-      assert.match(stale.stderr, /Regenerate stale/u);
-      assert.equal(fs.readFileSync(file, "utf-8"), generated);
-      const cleared = await generateProxy(cwd);
-      assert.equal(cleared.code, 0, cleared.stderr);
-      const unchanged = parseDocument(fs.readFileSync(file, "utf-8")).getIn([
-        "requests",
-        "payload",
-        "filter"
-      ]);
-      assert.ok(isSeq(unchanged));
-      assert.ok(unchanged.items.length > 0);
-      assert.deepEqual(filters.toJSON(), [
-        {
-          models: ["medium", "xhigh"].map((effort) => ({
-            name,
-            protocol,
-            match: [{ [field]: effort, model: name }]
-          })),
-          params: [field]
-        },
-        ...unchanged.toJSON()
-      ]);
-    });
-  }
-
-  await it("keeps filter-only models out of context overrides and resolves YAML anchors", async (t) => {
+  await it("rejects duplicate Codex context settings before writing the proxy sample", async (t) => {
     const cwd = proxyFixture(t);
-    const source = path.join(cwd, "cliproxyapi/models.yaml");
+    const file = path.join(cwd, "cliproxyapi/models.yaml");
     fs.writeFileSync(
-      source,
-      fs.readFileSync(source, "utf-8").replace(
-        lunaSetting,
-        `        exclude-effort: &blocked [max, high]
-      - name: gpt-5-astra
-        exclude-effort:
-          <<: *blocked
-      - name: mai-code-2
-        exclude-effort: *blocked`
-      )
+      file,
+      fs
+        .readFileSync(file, "utf-8")
+        .replace("name: gpt-6-sol", "name: gpt-6.3-astra")
     );
     const result = await generateProxy(cwd);
-    assert.equal(result.code, 0, result.stderr);
-    const doc = parseDocument(
-      fs.readFileSync(path.join(cwd, "config.example.yaml"), "utf-8")
-    );
-    const settings = doc.getIn(["oauth", "settings", "codex"]);
-    assert.ok(isSeq(settings));
-    for (const entry of settings.items) {
-      assert.ok(isMap(entry));
-      assert.ok(
-        !["gpt-5-astra", "mai-code-2"].includes(String(entry.get("name")))
-      );
-    }
-    const filters = doc.getIn(["requests", "payload", "filter"]);
-    assert.ok(isSeq(filters));
-    for (const [name, protocol] of [
-      ["gpt-5-astra", "codex"],
-      ["copilot/mai-code-2", "openai-response"]
-    ]) {
-      assert.partialDeepStrictEqual(filters.toJSON(), [
-        {
-          models: ["max", "high"].map((effort) => ({
-            name,
-            protocol,
-            match: [{ "reasoning.effort": effort }]
-          })),
-          params: ["reasoning.effort"]
-        }
-      ]);
-    }
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /Duplicate model name/u);
+    assert.ok(!fs.existsSync(path.join(cwd, "config.example.yaml")));
   });
-
-  for (const [label, marker, replacement] of [
-    [
-      "obsolete root",
-      "defaults:",
-      "exclude-effort: {gpt-6-luna: [max]}\ndefaults:"
-    ],
-    ["provider", "    mistral:", "    mistral:\n      exclude-effort: [max]"],
-    ["wrong depth", "  codex:", "  codex:\n    exclude-effort: [max]"],
-    ["misspelling", lunaSetting, "        exclude_effort: [max]"],
-    ["unknown model", "name: gpt-6-luna", "name: unknown"],
-    ["duplicate model", "name: gpt-6-luna", "name: gpt-6-sol"],
-    ["duplicate key", lunaSetting, `${lunaSetting}\n${lunaSetting}`],
-    [
-      "conflicting upstream",
-      "name: zai-glm-5-3-flash",
-      "name: zai-glm-5-4\n          exclude-effort: [max]"
-    ],
-    [
-      "route value",
-      "name: zai-glm-5-4",
-      "name: zai-glm-5-4\n          exclude-effort: [mx]"
-    ],
-    ...[
-      "null",
-      "[]",
-      "max",
-      "{max: true}",
-      "[false]",
-      "[mx]",
-      "[max, max]"
-    ].map((value) => [value, lunaSetting, `        exclude-effort: ${value}`])
-  ]) {
-    void it(`rejects exclude-effort ${label} without changing proxy output`, async (t) => {
-      const cwd = proxyFixture(t);
-      const source = path.join(cwd, "cliproxyapi/models.yaml");
-      const file = path.join(cwd, "config.example.yaml");
-      const previous = fs.readFileSync(path.join(root, "config.example.yaml"));
-      fs.writeFileSync(file, previous);
-      fs.writeFileSync(
-        source,
-        fs.readFileSync(source, "utf-8").replace(marker, replacement)
-      );
-      const result = await generateProxy(cwd);
-      assert.equal(result.code, 1);
-      assert.match(
-        result.stderr,
-        /exclude-effort|Map keys must be unique|Duplicate model name/u
-      );
-      assert.deepEqual(fs.readFileSync(file), previous);
-    });
-  }
 
   await it("orders enabled providers by priority and reports ties", async (t) => {
     const cwd = proxyFixture(t);

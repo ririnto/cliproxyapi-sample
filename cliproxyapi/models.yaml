@@ -4,8 +4,6 @@ defaults:
 oauth:
   codex:
     model-settings:
-      - name: gpt-6-luna
-        exclude-effort: [max]
       - name: gpt-6-sol
         max-context-length: 272000
       - name: gpt-6.3-astra
