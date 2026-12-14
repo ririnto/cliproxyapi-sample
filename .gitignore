@@ -2,6 +2,7 @@ auths/
 logs/
 plugins/
 node_modules/
+/.venv/
 /config.yaml
 .codex/models_cache.json
 
