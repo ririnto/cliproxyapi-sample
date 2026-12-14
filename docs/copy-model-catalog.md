@@ -15,7 +15,8 @@ Keep the destination's own provider settings, model exclusions and reasoning lev
    Expand any YAML anchors into JSON arrays and objects.
    Keep one entry per slug.
    Set `defaults.prefer_websockets` only if it applies across the destination.
-   Use `exclude-effort` on individual models and keep a supported default.
+   Keep the default effort in the supported levels.
+   Configure outgoing request filters separately in `cliproxyapi/models.yaml`.
 
 3. With the destination's Node.js, pnpm and Ultracite dependencies installed,
    generate and check against the same saved official Codex `models.json`.

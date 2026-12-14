@@ -7,8 +7,8 @@ Test routing with an isolated proxy and mock providers unless the user authorize
 ## Edit the source configuration
 
 - For the Codex picker, edit `.codex/model_catalog.override.json` and run `pnpm generate:model-catalog`.
-- For proxy routes and context limits, edit `cliproxyapi/models.yaml`.
-- For request filters and OAuth exclusions, edit `cliproxyapi/config.overrides.yaml`.
+- For proxy routes, effort exclusions and context limits, edit `cliproxyapi/models.yaml`.
+- For static request filters and OAuth exclusions, edit `cliproxyapi/config.overrides.yaml`.
 - Run `pnpm generate:cliproxyapi` after changing either proxy input.
 
 Review the generated diff for unrelated upstream changes.
