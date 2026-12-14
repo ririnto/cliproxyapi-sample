@@ -107,37 +107,37 @@ fast_default_opt_out = true
 hide_full_access_warning = true
 hide_rate_limit_model_nudge = true
 
-[plugins."agent-browser-for-chatgpt@created-by-me-remote"]
+[plugins."agent-browser-plugin@created-by-me-remote"]
 enabled = false
 
-[plugins."agent-desktop-for-chatgpt@created-by-me-remote"]
+[plugins."agent-desktop-plugin@created-by-me-remote"]
 enabled = false
 
-[plugins."clear-writing-for-chatgpt@created-by-me-remote"]
+[plugins."clear-writing@created-by-me-remote"]
 enabled = false
 
-[plugins."codegraph-for-chatgpt@created-by-me-remote"]
+[plugins."codegraph-plugin@created-by-me-remote"]
 enabled = false
 
-[plugins."ddgs-for-chatgpt@created-by-me-remote"]
+[plugins."ddgs-plugin@created-by-me-remote"]
 enabled = false
 
-[plugins."grafana-core-for-chatgpt@created-by-me-remote"]
+[plugins."grafana-core@created-by-me-remote"]
 enabled = false
 
-[plugins."kotest-for-chatgpt@created-by-me-remote"]
+[plugins."kotest-skills@created-by-me-remote"]
 enabled = false
 
-[plugins."modern-web-guidance-for-chatgpt@created-by-me-remote"]
+[plugins."modern-web-guidance@created-by-me-remote"]
 enabled = false
 
-[plugins."pstack-for-chatgpt@created-by-me-remote"]
+[plugins."pstack@created-by-me-remote"]
 enabled = false
 
-[plugins."rea-for-chatgpt@created-by-me-remote"]
+[plugins."rea@created-by-me-remote"]
 enabled = false
 
-[plugins."workgraph-for-chatgpt@created-by-me-remote"]
+[plugins."workgraph@created-by-me-remote"]
 enabled = false
 
 [plugins."agent-browser-plugin@sinon"]
