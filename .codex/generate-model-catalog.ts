@@ -199,7 +199,6 @@ const isNewer: (candidate: ModelVersion, current: ModelVersion) => boolean = (
   candidate,
   current
 ): boolean => {
-  let newer = false;
   for (
     let index = 0;
     index < Math.max(candidate.version.length, current.version.length);
@@ -208,11 +207,10 @@ const isNewer: (candidate: ModelVersion, current: ModelVersion) => boolean = (
     const part = candidate.version[index] ?? 0n;
     const previous = current.version[index] ?? 0n;
     if (part !== previous) {
-      newer = part > previous;
-      break;
+      return part > previous;
     }
   }
-  return newer;
+  return false;
 };
 
 const modelVersions = (models: CatalogModel[]) => {
@@ -372,16 +370,17 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
       }
     }
   }
-  const additions = overrides.filter(({ slug }) => !slugs.has(slug));
   const models = [
     ...upstream,
-    ...additions.map(({ slug }, index) => ({
-      ...template,
-      slug,
-      priority: readPriority(priority + index + 1),
-      upgrade: null,
-      visibility: "list"
-    }))
+    ...overrides
+      .filter(({ slug }) => !slugs.has(slug))
+      .map(({ slug }, index) => ({
+        ...template,
+        slug,
+        priority: readPriority(priority + index + 1),
+        upgrade: null,
+        visibility: "list"
+      }))
   ]
     .map((base: CatalogModel) => {
       const { "exclude-effort": removed, ...fields }: Record<string, unknown> =

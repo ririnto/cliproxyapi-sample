@@ -14,6 +14,7 @@ import tempfile
 import threading
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 
 
@@ -158,12 +159,11 @@ def main() -> int:
     if fd is None:
         print("Cannot find fd or fdfind on PATH", file=sys.stderr)
         return 1
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     try:
         found = subprocess.run(
             (fd, "-H", "-s", "-t", "d", "-t", "f", "-g", ".git", "--prune", "-0"),
             cwd=root,
-            env=env,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
             stdout=subprocess.PIPE,
             check=True,
         ).stdout
@@ -201,8 +201,7 @@ def main() -> int:
             try:
                 futures = {}
                 for index, repo in enumerate(repos):
-                    relative = repo.removeprefix("./")
-                    project = "root" if repo == "." else relative.split("/", 1)[0]
+                    project = "root" if repo == "." else repo.removeprefix("./").split("/", 1)[0]
                     futures[
                         executor.submit(
                             sync_repo,
@@ -239,9 +238,13 @@ def main() -> int:
             finally:
                 executor.shutdown(wait=True, cancel_futures=True)
             results.sort(key=lambda result: (result.project, result.repo))
-            for project in sorted({result.project for result in results}):
+            rows = [
+                (project, list(group))
+                for project, group in groupby(results, key=lambda result: result.project)
+            ]
+            for project, group in rows:
                 print(f"## {project}")
-                for result in (item for item in results if item.project == project):
+                for result in group:
                     detail = (
                         f" ({result.before[:8]}..{result.after[:8]})"
                         if result.status == "UPDATED"
@@ -254,11 +257,6 @@ def main() -> int:
                         ) as log:
                             shutil.copyfileobj(log, sys.stdout)
             print("## SUMMARY")
-            projects = sorted({result.project for result in results})
-            rows = [
-                (project, [item for item in results if item.project == project])
-                for project in projects
-            ]
             rows.append(("All projects", results))
             width = max(len("Project"), *(len(name) for name, _ in rows))
             count_width = max(7, len(str(len(results))))

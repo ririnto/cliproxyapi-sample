@@ -108,9 +108,9 @@ const statusWord = (status: AgentInfo["status"]) => {
   if (status === "killed") {
     return styled(DIM, "stopped");
   }
-  const waiting =
-    status === "idle" || status === "waiting" || status === "pending";
-  return waiting ? styled(DIM, status) : "";
+  return status === "idle" || status === "waiting" || status === "pending"
+    ? styled(DIM, status)
+    : "";
 };
 
 const elapsedOf = (agent: Row, now: number, stopped?: number) =>
@@ -157,15 +157,16 @@ const shareOf = (agent: Row) => {
 
 const headOf = (left: string[], room: number) => {
   const kept: string[] = [];
-  const used = () =>
-    kept.reduce((sum, item) => sum + width(item), 0) + kept.length;
+  let used = 0;
 
   for (const [index, cell] of left.entries()) {
     const separator = index === left.length - 1 ? DOT_WIDTH + 1 : 0;
-    if (used() + separator + width(cell) > room) {
+    const cellWidth = width(cell);
+    if (used + separator + cellWidth > room) {
       break;
     }
     kept.push(cell);
+    used += cellWidth + 1;
   }
   const description = kept.length === left.length ? (kept.pop() ?? "") : "";
   return description

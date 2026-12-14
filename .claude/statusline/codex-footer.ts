@@ -298,6 +298,9 @@ const preventSoftWrap = (line: Span[]) =>
       : colored(joined, span.props.color, span.props.weight);
   });
 
+const tokenCount = (value: unknown) =>
+  isFiniteNumber(value) && value > 0 ? count(value) : "";
+
 /**
  * @param {unknown} rawUsage Thread context, tokens, and cost.
  */
@@ -331,17 +334,13 @@ const usageItems = (rawUsage: unknown) => {
     items.push([colored(count(capacity), dim)]);
   }
   const tokens = record(total);
-  const read = (value: unknown) => {
-    const number = finite(value);
-    return number !== null && number > 0 ? count(number) : "";
-  };
   const cache = [
     tokens.cache_read_input_tokens,
     tokens.cache_write_input_tokens
   ]
-    .map(read)
+    .map(tokenCount)
     .filter((text) => text !== "");
-  const input = read(tokens.total_input_tokens);
+  const input = tokenCount(tokens.total_input_tokens);
   if (input !== "") {
     items.push([
       colored(
@@ -350,7 +349,7 @@ const usageItems = (rawUsage: unknown) => {
       )
     ]);
   }
-  const output = read(tokens.output_tokens);
+  const output = tokenCount(tokens.output_tokens);
   if (output !== "") {
     items.push([colored(`out ${output}`, dim)]);
   }
