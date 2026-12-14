@@ -292,36 +292,141 @@ const applyTemplate = (upstream: string) => {
   );
 };
 
+const effortOrder = ["max", "xhigh", "high", "medium", "low"];
+const effortFields = {
+  codex: "reasoning.effort",
+  "openai-response": "reasoning.effort",
+  openai: "reasoning_effort",
+  claude: "output_config.effort"
+} as const;
+
+const readExclusions = () => {
+  if ("exclude_effort" in modelConfig) {
+    throw new Error("Use exclude-effort in models.yaml");
+  }
+  const raw = modelConfig["exclude-effort"];
+  const excluded = new Map<string, string[]>();
+  if (raw === undefined) {
+    return excluded;
+  }
+  const valid = new Set([
+    ...effortOrder,
+    "none",
+    "minimal",
+    "ultra",
+    "persistent"
+  ]);
+  if (!isRecord(raw)) {
+    throw new TypeError("Expected an exclude-effort mapping in models.yaml");
+  }
+  for (const [alias, efforts] of Object.entries(raw)) {
+    if (
+      !Array.isArray(efforts) ||
+      !efforts.length ||
+      new Set(efforts).size !== efforts.length ||
+      efforts.some(
+        (effort: unknown) => typeof effort !== "string" || !valid.has(effort)
+      )
+    ) {
+      throw new Error(`Invalid or duplicate exclude-effort for ${alias}`);
+    }
+    excluded.set(alias, efforts.map(readString));
+  }
+  return excluded;
+};
+
+const effortFilters = (
+  template: string,
+  catalog: CatalogModel[],
+  excluded: Map<string, string[]>
+) => {
+  if (!excluded.size) {
+    return [];
+  }
+  const copilot = parseDocument(template).getIn([
+    "oauth",
+    "model-alias",
+    "copilot"
+  ]);
+  const routes = isSeq(copilot) ? readList(copilot.toJSON()).map(readMap) : [];
+  return [...excluded].flatMap(([alias, efforts]) => {
+    const targets = new Map<keyof typeof effortFields, Set<string>>();
+    const add = (protocol: keyof typeof effortFields, name: string) => {
+      if (!name.trim() || name.includes("*")) {
+        throw new Error(`Expected exact exclude-effort model: ${name}`);
+      }
+      const names = targets.get(protocol) ?? new Set<string>();
+      names.add(alias).add(name);
+      targets.set(protocol, names);
+    };
+    if (catalog.some(({ slug }) => slug === alias)) {
+      add("codex", alias);
+    }
+    for (const route of routes) {
+      if (route.alias === alias) {
+        const name = readString(route.name);
+        add("openai-response", name);
+        add("openai", name);
+        if (name.startsWith("copilot/claude-")) {
+          add("claude", name);
+        }
+      }
+    }
+    for (const protocol of ["claude", "openai-compatibility"] as const) {
+      for (const { models } of apiKeys[protocol]) {
+        for (const model of models) {
+          if (model.alias === alias) {
+            add(protocol === "claude" ? protocol : "openai", model.name);
+          }
+        }
+      }
+    }
+    if (!targets.size || !alias.trim() || alias.includes("*")) {
+      throw new Error(`Unknown exclude-effort model: ${alias}`);
+    }
+    return Array.from(targets, ([protocol, names]) => {
+      const field = effortFields[protocol];
+      return {
+        models: [...names].flatMap((name) =>
+          efforts.map((effort) => ({
+            name,
+            protocol,
+            match: [{ [field]: effort }]
+          }))
+        ),
+        params: [field]
+      };
+    });
+  });
+};
+
 /**
  * @param {string} template Upstream sample.
  * @param {CatalogModel[]} catalog Official Codex models.
  */
 const renderConfig = (template: string, catalog: CatalogModel[]) => {
   const latestListedByLane = latestListedVersionsByLane(catalog);
-  const effortOrder = ["max", "xhigh", "high", "medium", "low"];
-  const effortFields = {
-    claude: "output_config.effort",
-    "openai-compatibility": "reasoning_effort"
-  } as const;
+  const excluded = readExclusions();
+  const filters = effortFilters(template, catalog, excluded);
   const routeWindows = resolveRouteContextWindows(catalog);
   const rules = (["claude", "openai-compatibility"] as const).flatMap(
     (protocol) => {
-      const field = effortFields[protocol];
+      const field = effortFields[protocol === "claude" ? protocol : "openai"];
       const effortsByModel = new Map(
         apiKeys[protocol].flatMap(({ models }) =>
           models.map(
             (model) =>
-              [
-                protocol === "claude" ? model.alias : model.name,
-                model.efforts
-              ] as const
+              [protocol === "claude" ? model.alias : model.name, model] as const
           )
         )
       );
       return effortOrder.flatMap((requested, index) => {
         const byTarget = new Map<string, string[]>();
-        for (const [name, supported] of effortsByModel) {
-          if (!supported.includes(requested)) {
+        for (const [name, { alias, efforts: supported }] of effortsByModel) {
+          if (
+            !supported.includes(requested) &&
+            excluded.get(alias)?.includes(requested) !== true
+          ) {
             const forwarded =
               effortOrder
                 .slice(0, index)
@@ -386,6 +491,7 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
       indent: 6,
       value: rules
     },
+    { marker: "effort-filters", indent: 6, value: filters },
     { marker: "codex-context", indent: 6, value: codexContext }
   ];
   let proxy = template;
@@ -394,6 +500,10 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     const placeholder = `\n${padding}# @${marker}\n`;
     if (proxy.split(placeholder).length !== 2) {
       throw new Error(`Expected one @${marker} in CLIProxyAPI template`);
+    }
+    if (Array.isArray(value) && !value.length) {
+      proxy = proxy.replace(placeholder, "\n");
+      continue;
     }
     const block = stringify(value, {
       aliasDuplicateObjects: false,

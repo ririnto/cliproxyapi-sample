@@ -406,8 +406,8 @@ Codex CLI를 재시작한다.
 | 바꿀 항목 | 수정할 파일 | 다시 생성 |
 | --- | --- | --- |
 | Codex에서 표시하는 모델과 컨텍스트 상한 | [Codex override](.codex/model_catalog.override.json) | `pnpm generate:model-catalog` |
-| 프록시 라우트, 모델, 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:cliproxyapi` |
-| 프록시 공통 설정, Codex 모델 제외, 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:cliproxyapi` |
+| 프록시 라우트, 모델별 추론 강도 제외, 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:cliproxyapi` |
+| 프록시 공통 설정, Codex 모델 제외, 공통 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:cliproxyapi` |
 
 `pnpm generate`는 프록시 샘플, Codex 카탈로그, pstack 에이전트 파일을 갱신한다.
 프록시 생성기는 YAML 설정을, Codex 선택기 생성기는 JSON 정책을 공식 모델 목록에 적용한다.
@@ -431,19 +431,8 @@ pnpm generate:model-catalog - --check < ./models.json
 node --test tests/model-catalog.test.ts
 ```
 
-예를 들어 Luna에서 `max`만 빼려면 해당 항목을 다음과 같이 설정한다.
-
-```json
-{
-  "slug": "gpt-6-luna",
-  "exclude-effort": ["max"]
-}
-```
-
 `supported_reasoning_levels`에는 추론 강도 이름이나 `effort`와 `description`을 가진 객체를 순서대로 적는다.
-`exclude-effort`는 모델별 재정의 후 적용하며 결과 파일에는 남지 않는다.
-지원하지 않는 강도, 중복된 값, 빈 목록이나 모든 강도를 제외하는 설정은 거부한다.
-기본 강도를 제외하려면 같은 항목의 `default_reasoning_level`에 남은 강도 하나를 지정한다.
+`default_reasoning_level`은 지원 목록에 있는 값이어야 한다.
 잘못된 입력이나 검사 실패는 기존 선택기 파일을 덮어쓰지 않는다.
 
 - `slug`는 각 입력 안에서 고유해야 한다. 같은 모델의 설정은 필드별로 덮어쓰며 배열은 통째로 교체한다.
@@ -453,6 +442,25 @@ node --test tests/model-catalog.test.ts
 - `defaults.context_window`는 상속하는 컨텍스트의 상한이다. 모델별 `context_window`와 `prefer_websockets`는 공통 기본값보다 우선한다.
 
 ### 프록시 모델 설정
+
+Luna 요청에서 `max`만 제거하려면 `cliproxyapi/models.yaml`의 최상위에 다음 설정을 둔다.
+
+```yaml
+exclude-effort:
+  gpt-6-luna: [max]
+```
+
+`pnpm generate:cliproxyapi`를 실행하고 `pnpm check:cliproxyapi`로 확인한다.
+생성된 `config.example.yaml`의 `requests.payload.filter`는 모델과 값이 모두 일치할 때만 추론 강도 필드를 지운다.
+예를 들어 Codex와 Copilot의 Responses 요청에서 `reasoning.effort`만 빠지고 `reasoning.summary`는 남는다.
+Codex 선택기에는 계속 `max`가 표시된다.
+
+공식 Codex 카탈로그의 `slug`나 라우트의 `alias`를 키로 쓴다.
+생성기가 `copilot/gpt-6-luna` 같은 공급자별 모델 이름을 찾아 필터에 추가한다.
+여러 값은 `[high, max]`처럼 적는다.
+알 수 없는 모델이나 강도, 중복 값, 빈 목록은 생성 전에 거부한다.
+필터를 해제하려면 해당 항목을 지우고 다시 생성한다.
+마지막 항목을 지울 때는 `exclude-effort` 키도 지운다.
 
 - Codex OAuth 모델별 컨텍스트 한도는 `cliproxyapi/models.yaml`의 `oauth.codex.model-settings`에서 모델 이름과 `max-context-length`로 설정한다.
 - 프록시에서 제외할 Codex 모델의 정확한 ID는 `cliproxyapi/config.overrides.yaml`의 `oauth.excluded-models.codex`에 적는다.

@@ -226,43 +226,23 @@ const modelVersions = (models: CatalogModel[]) => {
 
 const resolveLevels = (
   model: CatalogModel,
-  excluded: unknown,
   descriptions: ReadonlyMap<string, string>
 ) => {
   const levels = model.supported_reasoning_levels;
-  if (
-    levels === undefined &&
-    excluded === undefined &&
-    model.default_reasoning_level === undefined
-  ) {
+  if (levels === undefined && model.default_reasoning_level === undefined) {
     return model;
   }
   const supported = readLevels(levels);
-  const removed = new Set(
-    uniqueList(excluded === undefined ? [] : excluded, "exclude-effort")
-  );
-  if (excluded !== undefined && removed.size === 0) {
-    throw new Error("Expected a nonempty exclude-effort list");
-  }
-  for (const effort of removed) {
-    if (!supported.some((level) => level.effort === effort)) {
-      throw new Error(`Unknown exclude-effort for ${model.slug}: ${effort}`);
-    }
-  }
-  const remaining = supported.filter(({ effort }) => !removed.has(effort));
-  if (!remaining.length) {
-    throw new Error(`No reasoning efforts remain for ${model.slug}`);
-  }
-  const selected = model.default_reasoning_level ?? remaining[0].effort;
-  if (!remaining.some(({ effort }) => effort === selected)) {
+  const selected = model.default_reasoning_level ?? supported[0].effort;
+  if (!supported.some(({ effort }) => effort === selected)) {
     throw new Error(
-      `Set default_reasoning_level for ${model.slug} to a remaining supported effort`
+      `Set default_reasoning_level for ${model.slug} to a supported effort`
     );
   }
   return {
     ...model,
     default_reasoning_level: selected,
-    supported_reasoning_levels: remaining.map((level) =>
+    supported_reasoning_levels: supported.map((level) =>
       "description" in level
         ? level
         : {
@@ -283,7 +263,6 @@ const policyFields = new Set([
   "prefer_websockets",
   "default_reasoning_level",
   "supported_reasoning_levels",
-  "exclude-effort",
   "input_modalities",
   "supports_image_detail_original",
   "available_in_plans",
@@ -353,9 +332,6 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
   let priority = 0;
   for (const model of upstream) {
     priority = Math.max(priority, readPriority(model.priority));
-    if ("exclude-effort" in model || "exclude_effort" in model) {
-      throw new Error("exclude-effort belongs in the local policy");
-    }
     if (model.supported_reasoning_levels !== undefined) {
       for (const level of readLevels(model.supported_reasoning_levels)) {
         if ("description" in level && !descriptions.has(level.effort)) {
@@ -376,8 +352,6 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
     }))
   ]
     .map((base: CatalogModel) => {
-      const { "exclude-effort": removed, ...fields }: Record<string, unknown> =
-        bySlug.get(base.slug) ?? {};
       const cap = defaults.context_window;
       const model: CatalogModel = {
         ...base,
@@ -388,7 +362,7 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
             cap
           )
         }),
-        ...fields
+        ...bySlug.get(base.slug)
       };
       if (
         typeof model.context_window === "number" &&
@@ -397,7 +371,7 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
       ) {
         throw new Error(`Context exceeds max_context_window for ${model.slug}`);
       }
-      return resolveLevels(model, removed, descriptions);
+      return resolveLevels(model, descriptions);
     })
     .filter(({ slug }) => !excluded.has(slug));
   const versions = modelVersions(models);
