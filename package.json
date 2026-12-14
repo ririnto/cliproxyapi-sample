@@ -6,7 +6,7 @@
     "check:cliproxyapi": "node cliproxyapi/generate-config.ts --check",
     "check:markdownlint-cli2": "markdownlint-cli2",
     "check:model-catalog": "node .codex/generate-model-catalog.ts --check",
-    "check:tsc": "tsc --noEmit",
+    "check:typecheck": "tsc",
     "check:typescript-scripts": "node scripts/check-typescript-scripts.ts",
     "check:ultracite": "ultracite check",
     "explain:route": "node cliproxyapi/explain-route.ts",
