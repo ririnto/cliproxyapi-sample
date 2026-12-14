@@ -85,7 +85,6 @@ const latestListedVersionsByLane = (upstreamModels: CatalogModel[]) => {
       latestListedByLane.set(version.lane, version);
     }
   }
-
   return latestListedByLane;
 };
 
@@ -415,7 +414,6 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
       .replaceAll(/^/gmu, padding);
     proxy = proxy.replaceAll(placeholder, () => `\n${block}\n`);
   }
-
   const proxyDocument = parseDocument(proxy);
   if (proxyDocument.errors.length > 0) {
     throw proxyDocument.errors[0];

@@ -160,8 +160,9 @@ const validateMetadata = (model: Record<string, unknown>) => {
 const readPriority = (priority: unknown) => {
   if (
     typeof priority !== "number" ||
-    !Number.isSafeInteger(priority) ||
-    priority < 0
+    !Number.isInteger(priority) ||
+    priority < 0 ||
+    priority > 2_147_483_647
   ) {
     throw new TypeError("Invalid model priority");
   }

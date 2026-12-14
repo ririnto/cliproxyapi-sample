@@ -87,7 +87,6 @@ def sync_repo(
         print(f"[FETCH] {repo}", file=sys.stderr, flush=True)
         if git("fetch", "--all", "--prune")[0] or stop.is_set():
             return Result(repo, project, "FAILED", before, "", log)
-
         print(f"[PULL] {repo}", file=sys.stderr, flush=True)
         command = ("pull", "--ff-only")
         env = None

@@ -65,7 +65,6 @@ const apiRoutes = (config: Record<string, unknown>, alias: string) => {
       }
     }
   }
-
   return { routes, disabled };
 };
 
