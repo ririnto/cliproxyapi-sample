@@ -455,7 +455,9 @@ exclude-effort:
 예를 들어 Codex와 Copilot의 Responses 요청에서 `reasoning.effort`만 빠지고 `reasoning.summary`는 남는다.
 Codex 선택기에는 계속 `max`가 표시된다.
 
-공식 모델 ID나 설정된 별칭을 키로 쓰고 여러 값은 `[high, max]`처럼 적는다.
+공식 Codex 카탈로그의 `slug`나 라우트의 `alias`를 키로 쓴다.
+생성기가 `copilot/gpt-6-luna` 같은 공급자별 모델 이름을 찾아 필터에 추가한다.
+여러 값은 `[high, max]`처럼 적는다.
 알 수 없는 모델이나 강도, 중복 값, 빈 목록은 생성 전에 거부한다.
 필터를 해제하려면 해당 항목을 지우고 다시 생성한다.
 마지막 항목을 지울 때는 `exclude-effort` 키도 지운다.
