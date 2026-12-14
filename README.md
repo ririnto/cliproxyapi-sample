@@ -443,24 +443,38 @@ node --test tests/model-catalog.test.ts
 
 ### 프록시 모델 설정
 
-Luna 요청에서 `max`만 제거하려면 `cliproxyapi/models.yaml`의 최상위에 다음 설정을 둔다.
+`cliproxyapi/models.yaml`에서 제외할 추론 강도를 해당 모델의 `exclude-effort`에 적는다.
+다음 예시는 Luna의 Codex와 Copilot 요청에서 `max`만 제거한다.
 
 ```yaml
-exclude-effort:
-  gpt-6-luna: [max]
+oauth:
+  codex:
+    model-settings:
+      - name: gpt-6-luna
+        exclude-effort: [max]
+```
+
+기존 모델 항목에 설정을 추가한다.
+`max-context-length`를 생략하면 기존 카탈로그와 기본값에서 정한 한도가 유지된다.
+추론 강도만 지정한 항목은 새 컨텍스트 설정을 만들지 않는다.
+
+특정 공급자에만 적용하려면 `routes.<프로토콜>.<공급자>.models[]`에서 `efforts`와 같은 위치에 적는다.
+예를 들어 `routes.openai-compatibility.mistral.models`의 다음 항목은 같은 별칭을 쓰는 Z.ai 요청에 영향을 주지 않는다.
+
+```yaml
+- alias: glm-5.4
+  name: zai-glm-5-4
+  display_name: GLM-5.4
+  efforts: [low, high, max]
+  exclude-effort: [medium, max]
 ```
 
 `pnpm generate:cliproxyapi`를 실행하고 `pnpm check:cliproxyapi`로 확인한다.
-생성된 `config.example.yaml`의 `requests.payload.filter`는 모델과 값이 모두 일치할 때만 추론 강도 필드를 지운다.
-예를 들어 Codex와 Copilot의 Responses 요청에서 `reasoning.effort`만 빠지고 `reasoning.summary`는 남는다.
-Codex 선택기에는 계속 `max`가 표시된다.
-
-공식 Codex 카탈로그의 `slug`나 라우트의 `alias`를 키로 쓴다.
-생성기가 `copilot/gpt-6-luna` 같은 공급자별 모델 이름을 찾아 필터에 추가한다.
-여러 값은 `[high, max]`처럼 적는다.
-알 수 없는 모델이나 강도, 중복 값, 빈 목록은 생성 전에 거부한다.
-필터를 해제하려면 해당 항목을 지우고 다시 생성한다.
-마지막 항목을 지울 때는 `exclude-effort` 키도 지운다.
+생성된 `requests.payload.filter`는 지정한 강도를 다른 값으로 바꾸지 않고 해당 필드만 제거한다.
+Responses 요청의 `reasoning.summary`와 Codex 선택기의 지원 목록은 유지된다.
+필터를 해제하려면 모델의 `exclude-effort`를 지우고 다시 생성한다.
+최상위 `exclude-effort` 설정, 잘못된 강도, 중복 값과 빈 목록은 거부한다.
+프로토콜과 상위 모델의 `name`이 모두 같으면 필터로 구분할 수 없으므로 두 경로의 제외 목록이 같아야 한다.
 
 - Codex OAuth 모델별 컨텍스트 한도는 `cliproxyapi/models.yaml`의 `oauth.codex.model-settings`에서 모델 이름과 `max-context-length`로 설정한다.
 - 프록시에서 제외할 Codex 모델의 정확한 ID는 `cliproxyapi/config.overrides.yaml`의 `oauth.excluded-models.codex`에 적는다.
