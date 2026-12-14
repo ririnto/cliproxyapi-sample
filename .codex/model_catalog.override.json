@@ -22,6 +22,10 @@
       "visibility": "list"
     },
     {
+      "slug": "gpt-6-luna",
+      "exclude-effort": ["max"]
+    },
+    {
       "slug": "gpt-daybreak-blue-latest",
       "visibility": "list"
     },

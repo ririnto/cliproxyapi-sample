@@ -6,7 +6,6 @@ import path from "node:path";
 import {
   isAlias,
   isMap,
-  isPair,
   isScalar,
   isSeq,
   parse,
@@ -140,34 +139,10 @@ const readWindow = (value: unknown) => {
 };
 
 const effortOrder = ["max", "xhigh", "high", "medium", "low"];
-const validEfforts = new Set([
-  ...effortOrder,
-  "none",
-  "minimal",
-  "ultra",
-  "persistent"
-]);
-
 const readModel = (model: Record<string, unknown>) => {
-  const name = readString(model.name);
   const context = model["max-context-length"];
-  const raw = model["exclude-effort"];
-  const excluded = raw === undefined ? [] : raw;
-  if (
-    !Array.isArray(excluded) ||
-    (raw !== undefined && !excluded.length) ||
-    new Set(excluded).size !== excluded.length ||
-    excluded.some(
-      (value: unknown) => typeof value !== "string" || !validEfforts.has(value)
-    )
-  ) {
-    throw new Error(
-      `Expected unique, known values in a nonempty exclude-effort list for ${name}`
-    );
-  }
   return {
-    name,
-    excluded: excluded.map(readString),
+    name: readString(model.name),
     contextWindow: context === undefined ? undefined : readWindow(context)
   };
 };
@@ -190,29 +165,7 @@ if (modelsDocument.errors.length > 0) {
   throw modelsDocument.errors[0];
 }
 visit(modelsDocument, {
-  Pair(_key, pair, ancestors) {
-    if (
-      isScalar(pair.key) &&
-      ["exclude-effort", "exclude_effort"].includes(String(pair.key.value))
-    ) {
-      const keys = ancestors.filter(isPair).map(({ key }) => String(key));
-      if (
-        pair.key.value !== "exclude-effort" ||
-        !isSeq(ancestors.at(-2)) ||
-        !(
-          (keys.length === 3 &&
-            keys.join(".") === "oauth.codex.model-settings") ||
-          (keys.length === 4 &&
-            keys[0] === "routes" &&
-            ["claude", "openai-compatibility"].includes(keys[1]) &&
-            keys[3] === "models")
-        )
-      ) {
-        throw new Error(
-          "Place exclude-effort on a model in oauth.codex.model-settings[] or routes.<protocol>.<provider>.models[]"
-        );
-      }
-    }
+  Pair(_key, pair) {
     if (isMap(pair.value) && pair.value.items.length === 1) {
       const [entry] = pair.value.items;
       if (
@@ -349,78 +302,9 @@ const applyTemplate = (upstream: string) => {
 };
 
 const effortFields = {
-  codex: "reasoning.effort",
-  "openai-response": "reasoning.effort",
-  openai: "reasoning_effort",
-  claude: "output_config.effort"
+  claude: "output_config.effort",
+  "openai-compatibility": "reasoning_effort"
 } as const;
-
-const effortFilter = (
-  protocol: keyof typeof effortFields,
-  names: string[],
-  excluded: string[],
-  upstream?: string
-) => {
-  const field = effortFields[protocol];
-  return {
-    models: names.flatMap((name) => {
-      if (!name.trim() || name.includes("*")) {
-        throw new Error(`Expected exact exclude-effort model: ${name}`);
-      }
-      return excluded.map((effort) => ({
-        name,
-        protocol,
-        match: [
-          {
-            [field]: effort,
-            ...(upstream !== undefined && { model: upstream })
-          }
-        ]
-      }));
-    }),
-    params: [field]
-  };
-};
-
-const catalogFilters = (template: string, catalog: CatalogModel[]) => {
-  const copilot = parseDocument(template).getIn([
-    "oauth",
-    "model-alias",
-    "copilot"
-  ]);
-  const routes = isSeq(copilot) ? readList(copilot.toJSON()).map(readMap) : [];
-  return codexModels.flatMap(({ name, excluded }) => {
-    if (!excluded.length) {
-      return [];
-    }
-    const filters = [];
-    if (catalog.some(({ slug }) => slug === name)) {
-      filters.push(effortFilter("codex", [name], excluded));
-    }
-    for (const route of routes) {
-      if (route.alias === name) {
-        const upstream = readString(route.name);
-        const names = [name, upstream];
-        const chatNames = apiKeys["openai-compatibility"].some(({ models }) =>
-          models.some((model) => model.alias === name)
-        )
-          ? [upstream]
-          : names;
-        filters.push(
-          effortFilter("openai-response", names, excluded),
-          effortFilter("openai", chatNames, excluded)
-        );
-        if (upstream.startsWith("copilot/claude-")) {
-          filters.push(effortFilter("claude", names, excluded));
-        }
-      }
-    }
-    if (!filters.length) {
-      throw new Error(`Unknown exclude-effort model: ${name}`);
-    }
-    return filters;
-  });
-};
 
 /**
  * @param {string} template Upstream sample.
@@ -428,35 +312,15 @@ const catalogFilters = (template: string, catalog: CatalogModel[]) => {
  */
 const renderConfig = (template: string, catalog: CatalogModel[]) => {
   const latestListedByLane = latestListedVersionsByLane(catalog);
-  const filters = catalogFilters(template, catalog);
   const routeWindows = resolveRouteContextWindows(catalog);
   const rules = (["claude", "openai-compatibility"] as const).flatMap(
     (protocol) => {
-      const target = protocol === "claude" ? protocol : "openai";
-      const field = effortFields[target];
+      const field = effortFields[protocol];
       const models = apiKeys[protocol].flatMap((group) => group.models);
-      for (const { name, excluded } of models) {
-        if (!excluded.length) {
-          continue;
-        }
-        if (
-          models.some(
-            (other) =>
-              other.name === name &&
-              other.excluded.toSorted().join(",") !==
-                excluded.toSorted().join(",")
-          )
-        ) {
-          throw new Error(
-            `Conflicting exclude-effort for the same ${protocol} upstream model: ${name}`
-          );
-        }
-        filters.push(effortFilter(target, [name], excluded, name));
-      }
       return effortOrder.flatMap((requested, index) => {
         const byTarget = new Map<string, string[]>();
-        for (const { name, excluded, efforts: supported } of models) {
-          if (!supported.includes(requested) && !excluded.includes(requested)) {
+        for (const { name, efforts: supported } of models) {
+          if (!supported.includes(requested)) {
             const forwarded =
               effortOrder
                 .slice(0, index)
@@ -528,7 +392,6 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
       indent: 6,
       value: rules
     },
-    { marker: "effort-filters", indent: 6, value: filters },
     { marker: "codex-context", indent: 6, value: codexContext }
   ];
   let proxy = template;

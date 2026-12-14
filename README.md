@@ -406,8 +406,8 @@ Codex CLI를 재시작한다.
 | 바꿀 항목 | 수정할 파일 | 다시 생성 |
 | --- | --- | --- |
 | Codex에서 표시하는 모델과 컨텍스트 상한 | [Codex override](.codex/model_catalog.override.json) | `pnpm generate:model-catalog` |
-| 프록시 라우트, 모델별 추론 강도 제외, 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:cliproxyapi` |
-| 프록시 공통 설정, Codex 모델 제외, 공통 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:cliproxyapi` |
+| 프록시 라우트, 모델, 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:cliproxyapi` |
+| 프록시 공통 설정, Codex 모델 제외, 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:cliproxyapi` |
 
 `pnpm generate`는 프록시 샘플, Codex 카탈로그, pstack 에이전트 파일을 갱신한다.
 프록시 생성기는 YAML 설정을, Codex 선택기 생성기는 JSON 정책을 공식 모델 목록에 적용한다.
@@ -431,8 +431,20 @@ pnpm generate:model-catalog - --check < ./models.json
 node --test tests/model-catalog.test.ts
 ```
 
+Codex 선택기에서 Luna의 `max`만 빼려면 `.codex/model_catalog.override.json`의 `models` 배열에 다음 항목을 둔다.
+이 설정은 CLIProxyAPI의 요청을 변경하지 않는다.
+
+```json
+{
+  "slug": "gpt-6-luna",
+  "exclude-effort": ["max"]
+}
+```
+
 `supported_reasoning_levels`에는 추론 강도 이름이나 `effort`와 `description`을 가진 객체를 순서대로 적는다.
-`default_reasoning_level`은 지원 목록에 있는 값이어야 한다.
+`exclude-effort`는 모델별 재정의 후 적용하며 결과 파일에는 남지 않는다.
+지원하지 않는 강도, 중복된 값, 빈 목록이나 모든 강도를 제외하는 설정은 거부한다.
+기본 강도를 제외하려면 같은 항목의 `default_reasoning_level`에 남은 강도 하나를 지정한다.
 잘못된 입력이나 검사 실패는 기존 선택기 파일을 덮어쓰지 않는다.
 
 - `slug`는 각 입력 안에서 고유해야 한다. 같은 모델의 설정은 필드별로 덮어쓰며 배열은 통째로 교체한다.
@@ -442,39 +454,6 @@ node --test tests/model-catalog.test.ts
 - `defaults.context_window`는 상속하는 컨텍스트의 상한이다. 모델별 `context_window`와 `prefer_websockets`는 공통 기본값보다 우선한다.
 
 ### 프록시 모델 설정
-
-`cliproxyapi/models.yaml`에서 제외할 추론 강도를 해당 모델의 `exclude-effort`에 적는다.
-다음 예시는 Luna의 Codex와 Copilot 요청에서 `max`만 제거한다.
-
-```yaml
-oauth:
-  codex:
-    model-settings:
-      - name: gpt-6-luna
-        exclude-effort: [max]
-```
-
-기존 모델 항목에 설정을 추가한다.
-`max-context-length`를 생략하면 기존 카탈로그와 기본값에서 정한 한도가 유지된다.
-추론 강도만 지정한 항목은 새 컨텍스트 설정을 만들지 않는다.
-
-특정 공급자에만 적용하려면 `routes.<프로토콜>.<공급자>.models[]`에서 `efforts`와 같은 위치에 적는다.
-예를 들어 `routes.openai-compatibility.mistral.models`의 다음 항목은 같은 별칭을 쓰는 Z.ai 요청에 영향을 주지 않는다.
-
-```yaml
-- alias: glm-5.4
-  name: zai-glm-5-4
-  display_name: GLM-5.4
-  efforts: [low, high, max]
-  exclude-effort: [medium, max]
-```
-
-`pnpm generate:cliproxyapi`를 실행하고 `pnpm check:cliproxyapi`로 확인한다.
-생성된 `requests.payload.filter`는 지정한 강도를 다른 값으로 바꾸지 않고 해당 필드만 제거한다.
-Responses 요청의 `reasoning.summary`와 Codex 선택기의 지원 목록은 유지된다.
-필터를 해제하려면 모델의 `exclude-effort`를 지우고 다시 생성한다.
-최상위 `exclude-effort` 설정, 잘못된 강도, 중복 값과 빈 목록은 거부한다.
-프로토콜과 상위 모델의 `name`이 모두 같으면 필터로 구분할 수 없으므로 두 경로의 제외 목록이 같아야 한다.
 
 - Codex OAuth 모델별 컨텍스트 한도는 `cliproxyapi/models.yaml`의 `oauth.codex.model-settings`에서 모델 이름과 `max-context-length`로 설정한다.
 - 프록시에서 제외할 Codex 모델의 정확한 ID는 `cliproxyapi/config.overrides.yaml`의 `oauth.excluded-models.codex`에 적는다.
