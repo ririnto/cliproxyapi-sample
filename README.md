@@ -405,33 +405,62 @@ Codex CLI를 재시작한다.
 
 | 바꿀 항목 | 수정할 파일 | 다시 생성 |
 | --- | --- | --- |
-| Codex에서 표시하는 모델과 컨텍스트 상한 | [Codex override](.codex/model_catalog.override.yaml) | `pnpm generate:model-catalog` |
+| Codex에서 표시하는 모델과 컨텍스트 상한 | [Codex override](.codex/model_catalog.override.json) | `pnpm generate:model-catalog` |
 | 프록시 라우트, 모델, 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:cliproxyapi` |
 | 프록시 공통 설정, Codex 모델 제외, 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:cliproxyapi` |
 
 `pnpm generate`는 프록시 샘플, Codex 카탈로그, pstack 에이전트 파일을 갱신한다.
-프록시와 Codex 카탈로그 생성기는 각각 공식 Codex 카탈로그와 자체 YAML 설정을 읽는다.
+프록시 생성기는 YAML 설정을, Codex 선택기 생성기는 JSON 정책을 공식 모델 목록에 적용한다.
 프록시 생성기는 [CLIProxyAPI의 main 샘플](https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml)에 로컬 설정을 적용한다.
 `pnpm check:cliproxyapi`와 `pnpm check:model-catalog`는 시스템 임시 디렉터리 아래에 작업 디렉터리를 만들어 생성 결과를 파일로 쓰고 포맷한 뒤 추적 파일과 비교한다.
 차이가 나면 추적 파일을 변경하지 않고 종료 상태 1을 반환한다.
 
-### 모델 설정
+### Codex 선택기 정책
 
-- Codex override는 같은 slug의 필드만 덮어쓰며 새 모델은 공식 카탈로그의 첫 모델을 바탕으로 추가한다.
-- 특정 모델을 제거하려면 `excluded-models`에 공식 카탈로그의 slug를 적는다.
-- 생성기는 재정의와 표시 여부를 계산한 뒤 목록에 있는 모델을 제거하므로 같은 slug의 재정의보다 제외가 우선한다.
-- `excluded-models`에 공식 카탈로그에 없는 slug가 있으면 생성이 실패한다.
-- 빈 목록 `excluded-models: []`은 기존 생성 결과를 그대로 둔다.
-- 업그레이드가 있는 항목과 같은 GPT 계열의 이전 버전은 기본적으로 Codex 목록에서 숨긴다. 표시하려면 모델에 `visibility: list`를 지정한다.
+[로컬 JSON 정책](.codex/model_catalog.override.json)의 `models`에서 모델별 설정을 편집한다.
+`pnpm generate:model-catalog`는 [공식 models.json](https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json)을 읽어 [.codex/model_catalog.json](.codex/model_catalog.json)을 만든다.
+Codex는 생성된 파일을 읽는다. 생성기는 설치된 사용자 설정을 변경하지 않는다.
+
+공식 원본을 `models.json`으로 저장해 두면 의존성 설치 후 네트워크 없이 생성하고 검사할 수 있다.
+생성 결과를 다시 원본으로 쓰면 이미 제외한 모델을 찾을 수 없다.
+
+```sh
+pnpm generate:model-catalog ./models.json
+pnpm check:model-catalog ./models.json
+pnpm generate:model-catalog - --check < ./models.json
+node --test tests/model-catalog.test.ts
+```
+
+예를 들어 Luna에서 `max`만 빼려면 해당 항목을 다음과 같이 설정한다.
+
+```json
+{
+  "slug": "gpt-6-luna",
+  "exclude-effort": ["max"]
+}
+```
+
+`supported_reasoning_levels`에는 추론 강도 이름이나 `effort`와 `description`을 가진 객체를 순서대로 적는다.
+`exclude-effort`는 모델별 재정의 후 적용하며 결과 파일에는 남지 않는다.
+지원하지 않는 강도, 중복된 값, 빈 목록이나 모든 강도를 제외하는 설정은 거부한다.
+기본 강도를 제외하려면 같은 항목의 `default_reasoning_level`에 남은 강도 하나를 지정한다.
+잘못된 입력이나 검사 실패는 기존 선택기 파일을 덮어쓰지 않는다.
+
+- `slug`는 각 입력 안에서 고유해야 한다. 같은 모델의 설정은 필드별로 덮어쓰며 배열은 통째로 교체한다.
+- `excluded-models`에 공식 원본의 ID를 적으면 해당 모델이 빠진다. 재정의보다 제외가 우선한다.
+- 남은 GPT 계열의 이전 버전과 업그레이드 대상이 있는 모델은 기본적으로 숨긴다. 명시적으로 표시하려면 `"visibility": "list"`를 쓴다.
+- 추가 모델은 첫 공식 모델을 바탕으로 원본 최대 우선순위 번호 다음부터 정책 순서대로 배치한다. 경로별 입력 형식과 도구 제한은 명시한다.
+- `defaults.context_window`는 상속하는 컨텍스트의 상한이다. 모델별 `context_window`와 `prefer_websockets`는 공통 기본값보다 우선한다.
+
+### 프록시 모델 설정
+
 - Codex OAuth 모델별 컨텍스트 한도는 `cliproxyapi/models.yaml`의 `oauth.codex.model-settings`에서 모델 이름과 `max-context-length`로 설정한다.
-- Codex 카탈로그의 `defaults.context_window`는 원본과 새 모델이 상속받는 컨텍스트의 상한이다.
-- Codex override의 `models`에서 모델별로 지정한 `context_window`가 상한보다 우선한다.
 - 프록시에서 제외할 Codex 모델의 정확한 ID는 `cliproxyapi/config.overrides.yaml`의 `oauth.excluded-models.codex`에 적는다.
 - 프록시 라우트는 모델별 `max-context-length`를 사용하고, 생략하면 프록시의 `defaults.max-context-length`를 사용한다.
 - 같은 별칭의 요청 값이 다르면 프록시 생성기는 가장 작은 값을 사용하고 경고를 출력한다.
 - 공식 카탈로그에 같은 별칭이 있으면 프록시는 원본 모델의 최대값도 적용한다.
 - `efforts`는 지원하는 값을 낮은 값부터 적는다.
-- 반복되는 `efforts`와 `supported_reasoning_levels` 목록은 각 필드 안에서 `<<: &이름`으로 정의하고 `<<: *이름`으로 재사용한다.
+- 프록시 YAML에서 반복되는 `efforts` 목록은 `<<: &이름`으로 정의하고 `<<: *이름`으로 재사용한다.
 - 공급자 라우트 키에는 샘플 값만 두고 실제 키는 설치한 설정에 넣는다.
 
 다른 저장소로 생성기와 테스트를 옮기려면 [Codex 카탈로그 생성기 복사 가이드](docs/copy-model-catalog.md)를 참고한다.
