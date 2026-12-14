@@ -410,19 +410,20 @@ Codex CLI를 재시작한다.
 
 | 바꿀 항목 | 수정할 파일 | 다시 생성 |
 | --- | --- | --- |
-| Codex에서 표시하는 모델과 컨텍스트 상한 | [Codex override](.codex/model_catalog.override.json) | `pnpm generate:model-catalog` |
+| Codex에서 표시하는 모델과 컨텍스트 상한 | [Codex 선택기 정책](.codex/models.yaml) | `pnpm generate:model-catalog` |
 | 프록시 라우트, 모델, 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:cliproxyapi` |
 | 프록시 공통 설정, Codex 모델 제외, 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:cliproxyapi` |
 
 `pnpm generate`는 프록시 샘플, Codex 카탈로그, pstack 에이전트 파일을 갱신한다.
-프록시 생성기는 YAML 설정을, Codex 선택기 생성기는 JSON 정책을 공식 모델 목록에 적용한다.
+두 생성기는 각 디렉터리의 `models.yaml`을 따로 읽는다.
 프록시 생성기는 [CLIProxyAPI의 main 샘플](https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml)에 로컬 설정을 적용한다.
 `pnpm check:cliproxyapi`와 `pnpm check:model-catalog`는 시스템 임시 디렉터리 아래에 작업 디렉터리를 만들어 생성 결과를 파일로 쓰고 포맷한 뒤 추적 파일과 비교한다.
 차이가 나면 추적 파일을 변경하지 않고 종료 상태 1을 반환한다.
 
 ### Codex 선택기 정책
 
-[로컬 JSON 정책](.codex/model_catalog.override.json)의 `models`에서 모델별 설정을 편집한다.
+[로컬 YAML 정책](.codex/models.yaml)의 `models`에서 모델별 설정을 편집한다.
+중복 키, 복합 키, YAML 별칭과 사용자 정의 태그는 사용할 수 없다.
 `pnpm generate:model-catalog`는 [공식 models.json](https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json)을 읽어 [.codex/model_catalog.json](.codex/model_catalog.json)을 만든다.
 Codex는 생성된 파일을 읽는다. 생성기는 설치된 사용자 설정을 변경하지 않는다.
 
@@ -436,14 +437,14 @@ pnpm generate:model-catalog - --check < ./models.json
 node --test tests/model-catalog.test.ts
 ```
 
-Codex 선택기에서 Luna의 `max`만 빼려면 `.codex/model_catalog.override.json`의 `models` 배열에 다음 항목을 둔다.
+Codex 선택기에서 Luna의 `max`만 빼려면 `.codex/models.yaml`에 다음과 같이 설정한다.
+기존 `models` 목록에서 해당 모델의 항목만 수정한다.
 이 설정은 CLIProxyAPI의 요청을 변경하지 않는다.
 
-```json
-{
-  "slug": "gpt-6-luna",
-  "exclude-effort": ["max"]
-}
+```yaml
+models:
+  - slug: gpt-6-luna
+    exclude-effort: [max]
 ```
 
 `supported_reasoning_levels`에는 추론 강도 이름이나 `effort`와 `description`을 가진 객체를 순서대로 적는다.
@@ -454,7 +455,7 @@ Codex 선택기에서 Luna의 `max`만 빼려면 `.codex/model_catalog.override.
 
 - `slug`는 각 입력 안에서 고유해야 한다. 같은 모델의 설정은 필드별로 덮어쓰며 배열은 통째로 교체한다.
 - `excluded-models`에 공식 원본의 ID를 적으면 해당 모델이 빠진다. 재정의보다 제외가 우선한다.
-- 남은 GPT 계열의 이전 버전과 업그레이드 대상이 있는 모델은 기본적으로 숨긴다. 명시적으로 표시하려면 `"visibility": "list"`를 쓴다.
+- 남은 GPT 계열의 이전 버전과 업그레이드 대상이 있는 모델은 기본적으로 숨긴다. 명시적으로 표시하려면 `visibility: list`를 쓴다.
 - 추가 모델은 첫 공식 모델을 바탕으로 원본 최대 우선순위 번호 다음부터 정책 순서대로 배치한다. 경로별 입력 형식과 도구 제한은 명시한다.
 - `defaults.context_window`는 상속하는 컨텍스트의 상한이다. 모델별 `context_window`와 `prefer_websockets`는 공통 기본값보다 우선한다.
 

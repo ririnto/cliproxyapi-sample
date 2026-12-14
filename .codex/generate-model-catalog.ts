@@ -3,13 +3,19 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { parseDocument } from "yaml";
+
 const root = path.resolve(import.meta.dirname, "..");
-const policy: unknown = JSON.parse(
-  fs.readFileSync(
-    new URL("model_catalog.override.json", import.meta.url),
-    "utf-8"
-  )
+const document = parseDocument(
+  fs.readFileSync(new URL("models.yaml", import.meta.url), "utf-8"),
+  { schema: "core", stringKeys: true, resolveKnownTags: false }
 );
+const problem = document.errors.at(0) ?? document.warnings.at(0);
+if (problem !== undefined) {
+  throw problem;
+}
+const policy: unknown = document.toJS({ maxAliasCount: 0 });
+
 const fetchSource = async (url: string) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!response.ok) {
@@ -320,7 +326,9 @@ const validatePolicy = (
 
 const resolveModelCatalog = (config: unknown, source: unknown) => {
   if (!isRecord(config) || !isRecord(source)) {
-    throw new TypeError("Expected JSON objects for policy and source");
+    throw new TypeError(
+      "Expected a YAML policy mapping and a JSON source object"
+    );
   }
   const { defaults = {}, "excluded-models": excludedModels = [] } = config;
   if (

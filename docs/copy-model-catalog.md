@@ -10,14 +10,15 @@ Keep the destination's own provider settings, model exclusions and reasoning lev
    cp "$sample/.codex/generate-model-catalog.ts" .codex/generate-model-catalog.ts
    ```
 
-2. Edit the destination's `.codex/model_catalog.override.json`.
-   Use the [sample policy](../.codex/model_catalog.override.json) as a format reference.
-   Expand any YAML anchors into JSON arrays and objects.
+2. Edit the destination's `.codex/models.yaml`.
+   Use the [sample policy](../.codex/models.yaml) as a format reference.
+   Use plain YAML mappings and sequences.
+   Expand aliases and remove duplicate keys.
    Keep one entry per slug.
    Set `defaults.prefer_websockets` only if it applies across the destination.
    Use `exclude-effort` on individual models and keep a supported default.
 
-3. With the destination's Node.js, pnpm and Ultracite dependencies installed,
+3. With the destination's Node.js, pnpm, `yaml` and Ultracite dependencies installed,
    generate and check against the same saved official Codex `models.json`.
 
    ```sh
