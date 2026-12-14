@@ -194,6 +194,7 @@ Claude OAuth와 Copilot은 위 표의 요청 모델 ID를 공유한다.
 기본 추론 강도는 `medium`이고 계획 모드에서는 `xhigh`를 사용한다.
 하위 에이전트의 기본 모델은 `gpt-6.1-terra`이고 추론 강도는 `medium`이다.
 동시에 열 수 있는 하위 에이전트는 주 에이전트를 제외하고 최대 12개다.
+응답 도중 추가 지시를 보내도 진행 중인 응답을 즉시 중단하지 않도록 `instant_interrupt`를 `false`로 설정한다.
 사용자 설정으로 적용하려면 먼저 카탈로그를 복사한다.
 
 ```sh
@@ -218,6 +219,9 @@ plan_mode_reasoning_effort = "xhigh"
 default_subagent_model = "gpt-6.1-terra"
 default_subagent_reasoning_effort = "medium"
 max_concurrent_threads_per_session = 12
+
+[features]
+instant_interrupt = false
 
 [model_providers.openai]
 
@@ -367,6 +371,7 @@ Codex는 사용량 SQLite를 WAL 모드로 전환하고 읽기 전용 연결로 
 기존 설치 갱신할 때는 두 상태줄과 `statusline/`의 모듈을 함께 다시 복사한다.
 
 다음 설정은 사용자 [`config.toml`](.codex/config.toml)에 병합한다.
+이미 `[features]`가 있으면 해당 테이블에 `tui_extensions_statusline`만 추가하거나 갱신한다.
 `CODEX_HOME`이 지정되어 있지 않으면 `$HOME/.codex`를 사용한다.
 
 ```toml
