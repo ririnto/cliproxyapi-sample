@@ -34,7 +34,6 @@ const DOT_WIDTH = 1;
 const numberText = (value: number) => {
   const [divisor, suffix] =
     value >= 1_000_000 ? ([1_000_000, "M"] as const) : ([1000, "k"] as const);
-
   return value >= 1000
     ? `${(value / divisor).toFixed(1).replace(/\.0$/u, "")}${suffix}`
     : String(Math.round(value));
@@ -44,7 +43,6 @@ const elapsedText = (milliseconds: number) => {
   const seconds = Math.max(0, Math.floor(milliseconds / 1000));
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-
   if (hours > 0) {
     return `${hours}h${minutes > 0 ? `${minutes}m` : ""}`;
   }
@@ -71,7 +69,6 @@ const contextText = (used: number, size: number) => {
     percentage > 0 ? 1 : 0,
     Math.min(BAR_STEPS, Math.round((percentage / 100) * BAR_STEPS))
   );
-
   return `${barColor(percentage)}${"▰".repeat(steps)}${DIM}${"▱".repeat(BAR_STEPS - steps)} ${Math.round(percentage)}% / ${numberText(size)}${RESET}`;
 };
 
@@ -146,7 +143,6 @@ const titleOf = (agent: Row) =>
 const shareOf = (agent: Row) => {
   const output = agent.usage ? outputOf(agent.usage) : undefined;
   const size = agent.contextWindowSize ?? 0;
-
   if (output !== undefined && size > 0) {
     return contextText(Math.max(0, agent.tokenCount - output), size);
   }
@@ -158,7 +154,6 @@ const shareOf = (agent: Row) => {
 const headOf = (left: string[], room: number) => {
   const kept: string[] = [];
   let used = 0;
-
   for (const [index, cell] of left.entries()) {
     const separator = index === left.length - 1 ? DOT_WIDTH + 1 : 0;
     const cellWidth = width(cell);
@@ -192,7 +187,6 @@ export const rowText = (
     [shareOf(agent), time],
     [time]
   ].map(join);
-
   for (const cells of right) {
     const room =
       agent.columns !== undefined && agent.columns > 0
@@ -214,7 +208,6 @@ export const rowText = (
 
 export const register: Register = (on) => {
   const endedAt = new Map<string, number>();
-
   on("ui.render", { component: "AgentRow" }, async ($, e, next) => {
     const agent = e.props;
     if (!agent.hasRow) {

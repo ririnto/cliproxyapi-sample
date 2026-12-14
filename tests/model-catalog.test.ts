@@ -405,6 +405,33 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.equal(fs.existsSync(output), false);
   });
 
+  await it("preserves the picker when an added model exceeds the Codex i32 priority limit", async (t) => {
+    const { generate, output, run } = catalogFixture(t);
+    const source = { slug: "base", priority: 2_147_483_646 };
+    const original = await generate(
+      { models: [{ slug: "custom" }] },
+      JSON.stringify({ models: [source] })
+    );
+    assert.deepEqual(JSON.parse(original), {
+      models: [
+        source,
+        {
+          slug: "custom",
+          priority: 2_147_483_647,
+          upgrade: null,
+          visibility: "list"
+        }
+      ]
+    });
+    const result = await run(
+      ["-"],
+      JSON.stringify({ models: [{ ...source, priority: 2_147_483_647 }] })
+    );
+    assert.equal(result.code, 1, result.stderr);
+    assert.match(result.stderr, /Invalid model priority/u);
+    assert.equal(fs.readFileSync(output, "utf-8"), original);
+  });
+
   await it("applies model exclusions, visibility, context limits and input modalities", async (t) => {
     const sourceSlugs = [...codexExclusions, ...retainedModels];
     const { policy, run, output } = catalogFixture(t);
@@ -506,7 +533,6 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.equal(windows.get("gpt-6-sol"), 272_000);
     assert.equal(windows.get("gpt-6-luna"), 272_000);
     assert.equal(windows.get("gpt-daybreak-blue-latest"), 272_000);
-
     await checkRoute(cwd, "glm-5.4", "resolved", [
       { provider: "zai", model: "glm-5.4", priority: 1 },
       { provider: "mistral", model: "zai-glm-5-4", priority: 0 }
