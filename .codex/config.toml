@@ -21,7 +21,6 @@ default_tools_approval_mode = "approve"
 [features]
 defer_mailbox_preemption = true
 fast_mode = false
-image_generation = false
 instant_interrupt = false
 local_thread_store_compression = true
 login_shell_package_path = true
