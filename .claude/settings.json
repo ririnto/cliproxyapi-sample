@@ -37,6 +37,7 @@
     "stop-slop@sinon": true,
     "superpowers@superpowers-marketplace": true,
     "swift-lsp@claude-plugins-official": false,
+    "tlaplus-plugin@sinon": true,
     "workgraph@sinon": true
   },
   "env": {
