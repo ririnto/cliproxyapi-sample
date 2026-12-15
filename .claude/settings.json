@@ -6,7 +6,6 @@
     "pr": ""
   },
   "autoCompactWindow": 305000,
-  "cleanupPeriodDays": 7,
   "disableClaudeAiConnectors": true,
   "effortLevel": "high",
   "enableWorkflows": true,
