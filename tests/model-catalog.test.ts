@@ -511,6 +511,24 @@ await suite("model generators", { concurrency: 2 }, async () => {
     }
   });
 
+  await it("uses the proxy compatibility default and model overrides", async (t) => {
+    const cwd = proxyFixture(t);
+    const file = path.join(cwd, "cliproxyapi/models.yaml");
+    const models = parseDocument(fs.readFileSync(file, "utf-8"));
+    models.setIn(["defaults", "is-compat"], false);
+    models.setIn(["routes", "claude", "zai", "models", 0, "is-compat"], true);
+    fs.writeFileSync(file, models.toString());
+    const { code, stderr } = await generateProxy(cwd);
+    assert.equal(code, 0, stderr);
+    const sample = parseDocument(
+      fs.readFileSync(path.join(cwd, "config.example.yaml"), "utf-8")
+    );
+    const zai = sample.getIn(["api-keys", "claude", 0, "models"], true);
+    assert.ok(isSeq(zai));
+    assert.equal(zai.getIn([0, "is-compat"]), true);
+    assert.equal(zai.getIn([1, "is-compat"]), false);
+  });
+
   await it("generates OAuth exclusions, context limits and explainable routes", async (t) => {
     const cwd = proxyFixture(t);
     const { code, stderr } = await generateProxy(cwd);
@@ -518,6 +536,14 @@ await suite("model generators", { concurrency: 2 }, async () => {
     const file = path.join(cwd, "config.example.yaml");
     const generated = fs.readFileSync(file, "utf-8");
     const sample = parseDocument(generated);
+    const claude = sample.getIn(["api-keys", "claude"], true);
+    assert.ok(isSeq(claude));
+    const zai = claude.items.find(
+      (route) => isMap(route) && route.get("name") === "zai"
+    );
+    assert.ok(isMap(zai));
+    assert.equal(zai.getIn(["keys", 0, "native-tool-search"]), true);
+    assert.equal(zai.getIn(["models", 0, "is-compat"]), true);
     const exclusions = sample.getIn(["oauth", "excluded-models", "codex"]);
     assert.ok(isSeq(exclusions));
     assert.deepEqual(exclusions.toJSON(), codexExclusions);

@@ -87,12 +87,16 @@ GPT가 보이지 않으면 서비스를 실행한 환경에서 Codex 로그인�
 샘플의 `access.api-keys` 목록은 비어 있다.
 여기에 클라이언트 키를 추가했다면 요청에 `Authorization: Bearer <클라이언트 키>` 헤더를 보낸다.
 프록시는 모델 ID에 해당하는 공급자의 키를 사용한다.
+[`cliproxyapi/models.yaml`](cliproxyapi/models.yaml)의 `defaults.is-compat: true`는 모든 API 키 모델에 적용된다.
+개별 모델의 `routes.<프로토콜>.<공급자>.models[]`에 `is-compat`를 지정하면 해당 모델에만 그 값을 사용한다.
 
 이 샘플의 기본 클라이언트 컨텍스트 한도는 272,000토큰이다.
 Codex OAuth의 `gpt-6.3-astra`는 272,000토큰으로 설정한다.
 Codex OAuth에서 `gpt-6.3-astra`의 Persistent 모드는 [CLIProxyAPI v8.1.23](https://github.com/router-for-me/CLIProxyAPI/releases/tag/v8.1.23) 이상에서 모델 카탈로그를 통해 지원된다.
 Codex API 키로 같은 모델을 직접 등록할 때는 [설정 예시](config.example.yaml)의 `api-keys.codex`처럼 모델의 `thinking` 아래에 `modes: [persistent]`를 추가한다.
 프록시는 Z.AI의 [Anthropic Messages API](https://docs.z.ai/devpack/tool/claude)로 GLM 요청을 보낸다.
+기존 설정에서는 `api-keys.claude`의 `zai` 그룹에서 각 키에 `native-tool-search: true`를 지정한다.
+Codex가 `tool_search`를 요청하면 프록시가 검색 결과를 `defer_loading`과 `tool_reference`로 전달한다.
 Codex 카탈로그는 GLM-5.4와 GLM-5.3-Flash의 입력을 텍스트와 이미지로 제한한다.
 GLM-5.4 경로는 함수 호출과 스트리밍을 지원한다.
 GLM-5.4와 GLM-5.3-Flash의 `low`, `high`, `max` 요청은 그대로 전달한다.
