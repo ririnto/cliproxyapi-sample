@@ -245,6 +245,20 @@ Codex가 실행한 셸 명령은 사용자 권한으로 파일과 네트워크�
 - [Codex 설정 참조](https://developers.openai.com/codex/config-reference/)
 - [OpenCode 권한](https://opencode.ai/docs/permissions/)
 
+## Codex에서 공식 Lean 스킬 설치하기
+
+[공식 Lean 스킬](https://github.com/leanprover/skills)은 증명 작성과 Mathlib 작업 등을 돕는다.
+[Codex 설정](.codex/config.toml)에서 `[marketplaces.leanprover]`와 두 `lean@` 플러그인 항목을 사용자 설정에 병합한 뒤 다음 명령을 실행한다.
+
+```sh
+codex plugin marketplace upgrade leanprover
+codex plugin add lean@leanprover
+codex plugin list --marketplace leanprover --json
+```
+
+목록에서 `lean@leanprover`의 `installed`와 `enabled`가 모두 `true`인지 확인한다.
+스킬이 중복되지 않도록 개인 미러 `lean@created-by-me-remote`는 비활성 상태로 두고 같은 스킬을 별도로 설치하지 않는다.
+
 ## Codex에서 Lean MCP 사용하기
 
 [Codex 설정](.codex/config.toml)의 `[mcp_servers.lean]`은 `npx`로 [Lean MCP](https://github.com/ririnto/lean-plugin#configure-the-server)를 실행한다.

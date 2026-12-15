@@ -66,6 +66,11 @@ ref = "master"
 source = "https://github.com/kotest/kotest.git"
 source_type = "git"
 
+[marketplaces.leanprover]
+ref = "main"
+source = "https://github.com/leanprover/skills.git"
+source_type = "git"
+
 [marketplaces.mattpocock]
 ref = "main"
 source = "https://github.com/mattpocock/skills.git"
@@ -140,6 +145,9 @@ enabled = false
 [plugins."kotest-skills@created-by-me-remote"]
 enabled = false
 
+[plugins."lean@created-by-me-remote"]
+enabled = false
+
 [plugins."lean-mcp@created-by-me-remote"]
 enabled = false
 
@@ -177,6 +185,9 @@ enabled = true
 enabled = true
 
 [plugins."kotest-skills@kotest"]
+enabled = true
+
+[plugins."lean@leanprover"]
 enabled = true
 
 [plugins."mattpocock-skills@mattpocock"]
