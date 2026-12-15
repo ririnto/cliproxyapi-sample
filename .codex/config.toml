@@ -105,6 +105,7 @@ startup_timeout_sec = 60
 tool_timeout_sec = 300
 
 [mcp_servers.lean.env]
+LEAN_PLUGIN_ALLOW_PROJECT_SELECTION = "1"
 NODE_USE_SYSTEM_CA = "1"
 
 [memories]
