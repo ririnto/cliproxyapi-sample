@@ -337,6 +337,10 @@ Codex 사용자 디렉터리에 비어 있지 않은 `AGENTS.override.md`가 있
 Codex용 `sinon` 마켓플레이스와 [Codex 설정](.codex/config.toml)에는 이 플러그인이 없다.
 이전에 Codex에 설치했다면 `codex plugin list --json`에서 설치 ID를 확인하고 `codex plugin remove codex-app-server@sinon`으로 해당 사본만 제거한다.
 
+두 호스트의 설정은 `sinon` 마켓플레이스의 [TLA+ 플러그인](https://github.com/ririnto/tlaplus-plugin)을 활성화한다.
+Codex에서는 `codex plugin add tlaplus-plugin@sinon`, Claude Code에서는 `claude plugin install tlaplus-plugin@sinon`으로 설치한다.
+플러그인이 `tlaplus` MCP 서버를 제공하므로 같은 서버를 따로 등록하지 않는다.
+
 두 호스트에서 [Workgraph](https://github.com/ririnto/workgraph)를 사용하려면 `sinon` 마켓플레이스에서 `workgraph@sinon`을 설치한다.
 시작 훅을 사용하던 버전은 업데이트하고 새 세션을 연다.
 Codex는 `codex plugin list --json`, Claude Code는 `claude plugin details workgraph`와 `/hooks`로 설치본을 확인한다.

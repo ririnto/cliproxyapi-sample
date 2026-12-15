@@ -194,6 +194,9 @@ enabled = true
 [plugins."stop-slop@sinon"]
 enabled = true
 
+[plugins."tlaplus-plugin@sinon"]
+enabled = true
+
 [plugins."workgraph@sinon"]
 enabled = true
 
