@@ -90,7 +90,7 @@ GPT가 보이지 않으면 서비스를 실행한 환경에서 Codex 로그인�
 [`cliproxyapi/models.yaml`](cliproxyapi/models.yaml)의 `defaults.is-compat: true`는 모든 API 키 모델에 적용된다.
 개별 모델의 `routes.<프로토콜>.<공급자>.models[]`에 `is-compat`를 지정하면 해당 모델에만 그 값을 사용한다.
 
-이 샘플의 기본 클라이언트 컨텍스트 한도는 272,000토큰이다.
+Codex와 프록시의 기본 컨텍스트 한도는 272,000토큰이다.
 Codex OAuth의 `gpt-6.3-astra`는 272,000토큰으로 설정한다.
 Codex OAuth에서 `gpt-6.3-astra`의 Persistent 모드는 [CLIProxyAPI v8.1.23](https://github.com/router-for-me/CLIProxyAPI/releases/tag/v8.1.23) 이상에서 모델 카탈로그를 통해 지원된다.
 Codex API 키로 같은 모델을 직접 등록할 때는 [설정 예시](config.example.yaml)의 `api-keys.codex`처럼 모델의 `thinking` 아래에 `modes: [persistent]`를 추가한다.
@@ -330,6 +330,14 @@ cp -i .cursor/rules/pstack-models.mdc "$HOME/.cursor/rules/pstack-models.mdc"
 
 새 세션을 시작하면 각 클라이언트가 사용자 지침을 읽는다.
 Codex 사용자 디렉터리에 비어 있지 않은 `AGENTS.override.md`가 있으면 그 파일이 우선한다.
+
+## Claude Code 자동 압축 설정
+
+[Claude Code 설정](.claude/settings.json)에서 `env.CLAUDE_CODE_MAX_CONTEXT_TOKENS`, `autoCompactWindow`, `modelSettings`의 모델별 `autoCompactWindow`를 사용자 설정에 병합한다.
+컨텍스트 상한은 372,000토큰이고 기본 자동 압축 기준은 272,000토큰이다.
+GPT 모델은 기본값과 같고, Claude Haiku는 128,000토큰이다.
+나머지 Claude 모델과 GLM, MAI-Code, DeepSeek, Mistral, Nemotron, Gemini 모델은 샘플에 등록된 모델 ID별로 372,000토큰을 지정한다.
+이 샘플에서 `haiku` 별칭은 `gpt-6-luna`를 가리키므로 `claude-haiku-5-5`와 달리 272,000토큰을 적용한다.
 
 ## 호스트별 플러그인
 

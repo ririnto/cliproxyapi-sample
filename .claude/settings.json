@@ -5,7 +5,7 @@
     "commit": "",
     "pr": ""
   },
-  "autoCompactWindow": 305000,
+  "autoCompactWindow": 272000,
   "disableClaudeAiConnectors": true,
   "effortLevel": "high",
   "enableWorkflows": true,
@@ -67,7 +67,7 @@
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1",
     "CLAUDE_CODE_GATEWAY_HINT_HEADERS": "true",
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": "4",
-    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "272000",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "372000",
     "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "270000",
     "CLAUDE_CODE_REMOTE_SEND_KEEPALIVES": "1",
     "CLAUDE_CODE_SUBAGENT_MODEL": "haiku",
@@ -210,15 +210,39 @@
     }
   },
   "modelSettings": {
+    "claude-fable-5-2": {
+      "autoCompactWindow": 372000
+    },
+    "claude-haiku-5-5": {
+      "autoCompactWindow": 128000
+    },
+    "claude-opus-5-5": {
+      "autoCompactWindow": 372000
+    },
+    "claude-sonnet-5-5": {
+      "autoCompactWindow": 372000
+    },
+    "deepseek-v4.1-flash": {
+      "autoCompactWindow": 372000
+    },
+    "gemini-4-hydrogen": {
+      "autoCompactWindow": 372000
+    },
+    "gemini-4-neon": {
+      "autoCompactWindow": 372000
+    },
     "glm-5.3-flash": {
-      "autoCompactWindow": 305000,
+      "autoCompactWindow": 372000,
       "effortLevel": "xhigh",
       "maxEffortLevel": "max"
     },
     "gpt-6-luna": {
-      "autoCompactWindow": 305000,
+      "autoCompactWindow": 272000,
       "effortLevel": "xhigh",
       "maxEffortLevel": "max"
+    },
+    "gpt-6.1-terra": {
+      "autoCompactWindow": 272000
     },
     "gpt-6.3-astra": {
       "autoCompactWindow": 272000,
@@ -226,14 +250,26 @@
       "maxEffortLevel": "xhigh"
     },
     "gpt-6.2-sol": {
-      "autoCompactWindow": 305000,
+      "autoCompactWindow": 272000,
       "effortLevel": "high",
       "maxEffortLevel": "high"
     },
     "glm-5.4": {
-      "autoCompactWindow": 305000,
+      "autoCompactWindow": 372000,
       "effortLevel": "xhigh",
       "maxEffortLevel": "max"
+    },
+    "mai-code-2": {
+      "autoCompactWindow": 372000
+    },
+    "mai-code-2-flash": {
+      "autoCompactWindow": 372000
+    },
+    "mistral-large-4-0": {
+      "autoCompactWindow": 372000
+    },
+    "nemotron-3.5-lightning": {
+      "autoCompactWindow": 372000
     }
   },
   "permissions": {
