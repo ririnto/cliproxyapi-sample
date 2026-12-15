@@ -338,7 +338,13 @@ Codex용 `sinon` 마켓플레이스와 [Codex 설정](.codex/config.toml)에는 
 이전에 Codex에 설치했다면 `codex plugin list --json`에서 설치 ID를 확인하고 `codex plugin remove codex-app-server@sinon`으로 해당 사본만 제거한다.
 
 두 호스트의 설정은 `sinon` 마켓플레이스의 [TLA+ 플러그인](https://github.com/ririnto/tlaplus-plugin)을 활성화한다.
-Codex에서는 `codex plugin add tlaplus-plugin@sinon`, Claude Code에서는 `claude plugin install tlaplus-plugin@sinon`으로 설치한다.
+처음 설치할 때는 사용하는 호스트에서 `sinon`을 먼저 등록한다.
+
+| 호스트 | 마켓플레이스 등록 | 플러그인 설치 |
+| --- | --- | --- |
+| Codex | `codex plugin marketplace add https://github.com/ririnto/sinon.git --ref main` | `codex plugin add tlaplus-plugin@sinon` |
+| Claude Code | `claude plugin marketplace add https://github.com/ririnto/sinon.git#main` | `claude plugin install tlaplus-plugin@sinon` |
+
 플러그인이 `tlaplus` MCP 서버를 제공하므로 같은 서버를 따로 등록하지 않는다.
 
 두 호스트에서 [Workgraph](https://github.com/ririnto/workgraph)를 사용하려면 `sinon` 마켓플레이스에서 `workgraph@sinon`을 설치한다.
