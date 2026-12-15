@@ -251,11 +251,21 @@ Codex가 실행한 셸 명령은 사용자 권한으로 파일과 네트워크�
 Node.js 24.6.0 이상에서 `[mcp_servers.lean.env]`의 `NODE_USE_SYSTEM_CA = "1"`은 `npx`와 서버가 시스템 CA 인증서도 사용하도록 한다.
 중복 등록을 피하려면 `lean-mcp@created-by-me-remote` 플러그인은 비활성 상태로 둔다.
 
-공식 Lean `4.38.0-nightly-2026-12-09` 배포본을 프로젝트와 분리된 디렉터리에 압축 해제하고 그 절대 경로를 `LEAN_SYSROOT`로 지정한다.
+공식 Lean 스킬 9개는 별도 설치 없이 MCP의 `resources/list`로 찾고 `resources/read`로 읽을 수 있다.
+
+이 설정으로 직접 실행할 때는 [플랫폼에 맞는 공식 Lean 배포본](https://github.com/ririnto/lean-plugin#install-lean-once)을 `~/.local/share/lean-plugin/`에 압축 해제한다.
+Linux x64의 기본 설치 경로는 `~/.local/share/lean-plugin/lean-4.38.0-nightly-2026-12-09-linux/`다.
+플러그인 호스트가 `PLUGIN_ROOT`와 `PLUGIN_DATA`를 모두 제공하면 `PLUGIN_DATA` 바로 아래에 배포본의 최상위 디렉터리를 둔다.
+두 경우 모두 프로젝트와 분리된 실제 디렉터리를 사용하며 심볼릭 링크나 `LEAN_SYSROOT` 설정은 필요 없다.
+
+이미 다른 위치에 설치했다면 `bin/lean`과 `bin/lake`가 있는 배포본 루트의 절대 경로를 `LEAN_SYSROOT`로 지정할 수 있다.
+Codex는 `env_vars`를 통해 사용자가 지정한 값만 전달한다.
+서버는 이 경로를 우선하며 값이 비어 있거나 잘못되어도 기본 경로로 재시도하지 않는다.
+
 `lake-manifest.json`과 `lakefile.toml` 또는 `lakefile.lean`이 있는 신뢰할 수 있는 Lake 프로젝트 루트에서 로컬 Codex를 시작한다.
 Lean MCP는 기본적으로 서버를 시작한 디렉터리를 프로젝트 루트로 사용한다.
 `LEAN_PLUGIN_ALLOW_PROJECT_SELECTION = "1"`은 호출별로 프로젝트 루트를 선택할 수 있게 하며 도구 실행 권한은 변경하지 않는다.
-Lake 프로젝트 밖에서 시작했거나 다른 프로젝트를 검사하려면 `lean_diagnostics`나 `lean_verify`의 `project`에 승인된 Lake 프로젝트의 절대 경로를 지정한다.
+Lake 프로젝트 밖에서 시작했거나 다른 프로젝트를 선택하려면 `lean_diagnostics`, `lean_verify`, `lean_open_verification` 호출 시 `project`에 승인된 Lake 프로젝트의 절대 경로를 지정한다.
 `lean_diagnostics`의 `file`은 선택한 프로젝트 루트 기준의 상대 경로다.
 현재 디렉터리가 Lake 프로젝트가 아니면 테스트용 프로젝트로 대신 검사를 실행하지 않는다.
 
