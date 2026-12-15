@@ -253,7 +253,9 @@ Node.js 24.6.0 이상에서 `[mcp_servers.lean.env]`의 `NODE_USE_SYSTEM_CA = "1
 
 공식 Lean `4.38.0-nightly-2026-12-09` 배포본을 프로젝트와 분리된 디렉터리에 압축 해제하고 그 절대 경로를 `LEAN_SYSROOT`로 지정한다.
 `lake-manifest.json`과 `lakefile.toml` 또는 `lakefile.lean`이 있는 신뢰할 수 있는 Lake 프로젝트 루트에서 로컬 Codex를 시작한다.
-Lean MCP는 서버를 시작한 디렉터리를 프로젝트 루트로 사용한다.
+Lean MCP는 기본적으로 서버를 시작한 디렉터리를 프로젝트 루트로 사용한다.
+`lean_diagnostics`나 `lean_verify`의 `project`에 승인된 Lake 프로젝트의 절대 경로를 지정하면 해당 호출에서만 그 경로를 사용한다.
+`lean_diagnostics`의 `file`은 선택한 프로젝트 루트 기준의 상대 경로다.
 Lake 프로젝트가 아닌 곳에서는 테스트용 프로젝트로 대신 검사를 실행하지 않는다.
 
 Linux에서는 `/usr/bin/bwrap`에 Bubblewrap이 필요하다.
