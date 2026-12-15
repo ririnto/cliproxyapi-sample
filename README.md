@@ -87,6 +87,8 @@ GPT가 보이지 않으면 서비스를 실행한 환경에서 Codex 로그인�
 샘플의 `access.api-keys` 목록은 비어 있다.
 여기에 클라이언트 키를 추가했다면 요청에 `Authorization: Bearer <클라이언트 키>` 헤더를 보낸다.
 프록시는 모델 ID에 해당하는 공급자의 키를 사용한다.
+[`cliproxyapi/models.yaml`](cliproxyapi/models.yaml)의 `defaults.is-compat: true`는 모든 API 키 모델에 적용된다.
+개별 모델의 `routes.<프로토콜>.<공급자>.models[]`에 `is-compat`를 지정하면 해당 모델에만 그 값을 사용한다.
 
 이 샘플의 기본 클라이언트 컨텍스트 한도는 272,000토큰이다.
 Codex OAuth의 `gpt-6.3-astra`는 272,000토큰으로 설정한다.

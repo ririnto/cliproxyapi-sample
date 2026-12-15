@@ -130,6 +130,13 @@ const readString = (value: unknown) => {
   return value;
 };
 
+const readIsCompat = (value: unknown) => {
+  if (typeof value !== "boolean") {
+    throw new TypeError("Expected a boolean for is-compat");
+  }
+  return value;
+};
+
 const readWindow = (value: unknown) => {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
     throw new TypeError("Expected a positive context window");
@@ -148,9 +155,11 @@ const readModel = (model: Record<string, unknown>) => {
 
 const readRouteModel = (raw: unknown) => {
   const model = readMap(raw);
+  const { "is-compat": isCompat = defaultIsCompat } = model;
   return {
     ...readModel(model),
     alias: readString(model.alias),
+    isCompat: readIsCompat(isCompat),
     display_name: readString(model.display_name),
     efforts: readList(model.efforts).map(readString)
   };
@@ -184,9 +193,9 @@ visit(modelsDocument, {
   }
 });
 const modelConfig = readMap(modelsDocument.toJS());
-const defaultContextWindow = readWindow(
-  readMap(modelConfig.defaults)["max-context-length"]
-);
+const defaults = readMap(modelConfig.defaults);
+const defaultIsCompat = readIsCompat(defaults["is-compat"]);
+const defaultContextWindow = readWindow(defaults["max-context-length"]);
 const codexModels = readList(
   readMap(readMap(modelConfig.oauth).codex)["model-settings"]
 ).map((raw) => readModel(readMap(raw)));
@@ -359,7 +368,7 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
           alias: model.alias,
           "display-name": model.display_name,
           "max-context-length": routeWindows.get(model.alias),
-          "is-compat": true,
+          "is-compat": model.isCompat,
           thinking: { levels: effortOrder }
         }))
       }))

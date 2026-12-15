@@ -1,4 +1,5 @@
 defaults:
+  is-compat: true
   max-context-length: 272000
 
 oauth:
