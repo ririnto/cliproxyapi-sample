@@ -518,6 +518,13 @@ await suite("model generators", { concurrency: 2 }, async () => {
     const file = path.join(cwd, "config.example.yaml");
     const generated = fs.readFileSync(file, "utf-8");
     const sample = parseDocument(generated);
+    const claude = sample.getIn(["api-keys", "claude"], true);
+    assert.ok(isSeq(claude));
+    const zai = claude.items.find(
+      (route) => isMap(route) && route.get("name") === "zai"
+    );
+    assert.ok(isMap(zai));
+    assert.equal(zai.getIn(["keys", 0, "native-tool-search"]), true);
     const exclusions = sample.getIn(["oauth", "excluded-models", "codex"]);
     assert.ok(isSeq(exclusions));
     assert.deepEqual(exclusions.toJSON(), codexExclusions);

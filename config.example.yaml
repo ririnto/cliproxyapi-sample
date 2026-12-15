@@ -1268,6 +1268,7 @@ api-keys:
       base-url: https://api.z.ai/api/anthropic
       keys:
         - api-key: __ZAI_API_KEY__
+          native-tool-search: true
       models:
         - name: glm-5.4
           alias: glm-5.4

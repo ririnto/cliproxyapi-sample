@@ -35,6 +35,7 @@ routes:
             <<: *low-high-max
       keys:
         - api-key: __ZAI_API_KEY__
+          native-tool-search: true
   openai-compatibility:
     mistral:
       base-url: https://api.mistral.ai/v1
