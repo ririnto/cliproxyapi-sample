@@ -134,62 +134,35 @@ pnpm --silent explain:route glm-5.4
 
 ### 429 응답을 받으면 같은 별칭의 다른 공급자로 전환하기
 
-기존 설정을 사용한다면 [샘플](config.example.yaml)의 `routing.retry`와 `upstream.codex`에서 다음 값을 병합한다.
+새 세션은 같은 별칭으로 사용할 수 있는 공급자 중 `priority`가 높은 곳부터 시도한다.
+예를 들어 Z.AI에 고정된 세션에서 `glm-5.4` 요청이 출력 전 429로 실패할 수 있다.
+프록시가 이 오류를 전환 대상으로 분류하고 Mistral을 사용할 수 있으면 `zai-glm-5-4`를 시도한다.
+세션 고정이 켜져 있고 Mistral을 계속 사용할 수 있으면 다음 요청도 Mistral로 보낸다.
 
-- `routing.retry.max-retry-credentials: 0`은 같은 별칭으로 요청할 수 있는 모든 후보를 허용한다.
-- `routing.retry.request-retry: 1`은 첫 순회에서 모든 후보가 실패하면 재시도 가능한 오류에 한해 한 번 더 순회하도록 한다.
-- `upstream.codex.stream-bootstrap-buffering: true`는 Codex가 스트림 시작 직후 보낸 속도 제한 오류도 출력 전에 처리할 수 있게 한다.
+샘플 설정에서는 모든 후보가 429나 503처럼 재시도 가능한 오류를 반환하면 후보를 한 번 더 순회한다.
+후보가 하나라면 최대 두 번 호출하고, 두 번 모두 실패하면 마지막 오류를 반환한다.
+예상보다 호출이 많다면 공급자나 키에 별도 재시도 설정이 있는지 확인한다.
 
-`upstream.codex.stream-bootstrap-timeout`의 기본값 `"0"`은 시작 이벤트를 보류하는 시간에 제한을 두지 않는다.
-버퍼 한도는 48프레임과 1 MiB 중 먼저 도달하는 쪽이다.
-SSE에서는 빈 줄과 주석을 포함한 각 줄을 한 프레임으로 세고, WebSocket에서는 메시지 하나를 한 프레임으로 센다.
-기존 설정에 `"15s"`가 있다면 `"0"`으로 바꿔 15초 뒤에도 첫 출력 전 전환을 허용한다.
+기존 설치에는 [프록시 샘플](config.example.yaml)의 `routing.retry`와 `upstream.codex`의 스트림 시작 설정을 병합한다.
+이전에 `stream-bootstrap-timeout`을 `"15s"`로 지정했다면 기본값으로 되돌려 첫 토큰이 늦어져도 전환할 수 있게 한다.
+버퍼가 48프레임이나 1 MiB에 도달하면 첫 토큰 전에도 전환 기회가 끝날 수 있다.
+SSE는 빈 줄과 주석을 포함한 줄 단위로, WebSocket은 메시지 단위로 프레임을 센다.
 첫 이벤트 전달이 늦어질 수 있으므로 역방향 프록시를 사용한다면 읽기 제한 시간을 확인한다.
-
-예를 들어 Z.AI가 `glm-5.4` 요청에 HTTP 429를 반환하면 프록시는 Mistral의 `zai-glm-5-4`를 시도한다.
-이미 Z.AI에 고정된 세션도 기본값인 `routing.session-affinity-rebind-on: "any"`에서 전환할 수 있다.
-응답 본문을 출력한 뒤에는 요청을 다시 보내지 않는다.
-
-CLIProxyAPI v8.1.27은 HTTP 403, 408, 429, 500, 502, 503, 504와 일시적인 전송 오류에서 추가 순회를 허용한다.
-두 공급자가 계속 429를 반환하면 각각 두 번씩 시도한 뒤 마지막 오류를 반환한다.
-공급자나 키별 재시도 설정이 우선한다.
-`routing.cooldown.disable-cooling: true`는 후속 요청에서 실패한 후보를 일시적으로 제외하지 않도록 한다.
+이미 본문을 보냈다면 중복 출력을 막기 위해 요청을 다시 보내지 않는다.
 
 ### 할당량 소진 시 Copilot으로 전환
 
-설치한 프록시 설정에 [샘플의 `oauth.model-alias.copilot`, `oauth.settings.copilot`, `oauth.excluded-models`, `requests.payload.filter`](config.example.yaml)를 병합한다.
-ChatGPT를 먼저 사용하려면 Codex OAuth 계정 JSON에 최상위 `"priority": 1`을 추가한다.
-Copilot 계정은 기본 우선순위인 `0`을 사용한다.
-Claude, Gemini, MAI도 기존 자격 증명을 우선하려면 해당 자격 증명의 우선순위를 `1`로 지정한다.
-자동 전환을 사용하려면 요청 모델 ID 앞에 계정 접두사를 붙이지 않는다.
+[생성된 샘플](config.example.yaml)에서 `oauth.model-alias.copilot`, `oauth.settings.copilot`, `oauth.excluded-models`와 `requests.payload.filter`를 설치한 설정에 병합한다.
+ChatGPT를 먼저 사용하려면 Codex OAuth 계정 JSON의 최상위에 `"priority": 1`을 추가하고 Copilot은 기본 우선순위로 둔다.
+다른 공급자를 우선할 때도 해당 계정의 우선순위를 Copilot보다 높게 설정한다.
 
-| 요청 모델 ID | Copilot 대체 모델 |
-| --- | --- |
-| `gpt-6.2-sol` | `copilot/gpt-6.2-sol` |
-| `gpt-6.3-astra` | `copilot/gpt-6.3-astra` |
-| `gpt-6.1-terra` | `copilot/gpt-6.1-terra` |
-| `gpt-6-luna` | `copilot/gpt-6-luna` |
-| `claude-fable-5-2` | `copilot/claude-fable-5.2` |
-| `claude-haiku-5-5` | `copilot/claude-haiku-5.5` |
-| `claude-opus-5-5` | `copilot/claude-opus-5.5` |
-| `claude-sonnet-5-5` | `copilot/claude-sonnet-5.5` |
-| `gemini-4-hydrogen` | `copilot/gemini-4-hydrogen` |
-| `gemini-4-neon` | `copilot/gemini-4-neon` |
-| `mai-code-2` | `copilot/mai-code-2` |
-| `mai-code-2-flash` | `copilot/mai-code-2-flash` |
-
-새 세션에서는 요청 모델 ID를 제공하는 자격 증명 중 우선순위가 높은 것을 먼저 선택한다.
-프록시가 출력 전 할당량 오류로 우선 자격 증명을 사용할 수 없다고 판단하면 같은 모델 ID를 제공하는 Copilot으로 재시도할 수 있다.
-Copilot만 요청 모델 ID를 제공하면 처음부터 Copilot을 사용한다.
-이미 응답을 전송한 요청은 오류를 받은 뒤 다음 요청에서 전환될 수 있다.
-Copilot으로 전환된 세션에는 세션 고정이 적용되고, 새 세션에서는 할당량이 회복된 자격 증명이 다시 우선한다.
+자동 전환을 사용하려면 계정 접두사 없이 모델 별칭을 요청한다.
+Copilot만 해당 모델을 제공하면 첫 요청부터 Copilot을 사용한다.
+전환되지 않으면 Copilot 계정의 모델 접근 권한과 계정별 `excluded_models`를 확인한다.
+계정별 제외 목록이 공급자 설정보다 우선한다.
 
 `fork`를 생략하면 별칭으로 연결한 Copilot 모델은 `/v1/models`에 별칭으로만 공개된다.
-카탈로그 새로 고침은 모델 메타데이터를 갱신하며, 각 대체 경로는 연결한 Copilot 계정에 해당 모델 접근 권한이 있을 때 등록된다.
-샘플은 현재 Copilot 카탈로그에서 계열별 이전 버전을 제외한다.
-Gemini는 `gemini-4-hydrogen`과 `gemini-4-neon`, MAI Code는 `mai-code-2`와 `mai-code-2-flash`를 사용한다.
-Copilot의 Fable, Opus, Sonnet, Gemini, MAI Code는 372,000토큰, Haiku는 128,000토큰을 공개한다.
-Copilot 계정 JSON에 별도의 `excluded_models` 목록이 있으면 그 목록이 샘플의 공급자 설정보다 우선한다.
+모델별 별칭과 컨텍스트 한도는 [Copilot 모델 설정](cliproxyapi/config.overrides.yaml)에서 확인한다.
 
 ### Claude OAuth 연결
 
