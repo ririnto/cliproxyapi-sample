@@ -1,6 +1,3 @@
-- anchor: "    request-retry: 3"
-  replace: true
-  insert: "    request-retry: 0"
 - anchor: "    stream-bootstrap-buffering: false"
   replace: true
   insert: "    stream-bootstrap-buffering: true"
