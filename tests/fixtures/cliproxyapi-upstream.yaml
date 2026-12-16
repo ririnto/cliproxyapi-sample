@@ -10,6 +10,9 @@ access:
 routing:
   session-affinity: false # default: false
   session-affinity-ttl: "1h"
+  retry:
+    request-retry: 3
+    max-retry-credentials: 0
   cooldown:
     disable-cooling: false
 
@@ -23,6 +26,9 @@ client:
     optimize-multi-agent-v2: false
 
 upstream:
+  codex:
+    stream-bootstrap-buffering: false
+    stream-bootstrap-timeout: "0"
   claude:
     tool-search: false
 #           support-configuration-update: false
