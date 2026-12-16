@@ -536,6 +536,17 @@ await suite("model generators", { concurrency: 2 }, async () => {
     const file = path.join(cwd, "config.example.yaml");
     const generated = fs.readFileSync(file, "utf-8");
     const sample = parseDocument(generated);
+    assert.partialDeepStrictEqual(sample.toJS(), {
+      routing: {
+        retry: { "request-retry": 3, "max-retry-credentials": 0 }
+      },
+      upstream: {
+        codex: {
+          "stream-bootstrap-buffering": true,
+          "stream-bootstrap-timeout": "15s"
+        }
+      }
+    });
     const claude = sample.getIn(["api-keys", "claude"], true);
     assert.ok(isSeq(claude));
     const zai = claude.items.find(

@@ -1,3 +1,9 @@
+- anchor: "    stream-bootstrap-buffering: false"
+  replace: true
+  insert: "    stream-bootstrap-buffering: true"
+- anchor: '    stream-bootstrap-timeout: "0"'
+  replace: true
+  insert: '    stream-bootstrap-timeout: "15s"'
 - anchor: '  host: ""'
   comment: true
   insert: '  host: "127.0.0.1"'
