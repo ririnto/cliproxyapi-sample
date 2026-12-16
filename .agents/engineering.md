@@ -18,7 +18,7 @@ Reuse existing code, platform features and installed dependencies.
 Choose a maintained library when it reduces complexity or improves reliability.
 Add abstractions for an explicit requirement or a second production caller.
 Access regex captures by name, including the full match.
-Inline single-use logic when lint permits and observable behavior is preserved.
+Inline single-use variables and logic when lint permits and observable effects, resource lifetimes and required interfaces are preserved.
 Migrate callers before removing the replaced interface.
 
 Exercise requirements and concrete regression risks in existing tests.

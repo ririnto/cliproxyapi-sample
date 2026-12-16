@@ -9,9 +9,7 @@ Use the [generator table](README.md#개발-검증) to select the source file and
 Edit per-model effort exclusions in the picker policy and OAuth exclusions in the proxy overrides.
 
 Review the generated diff for unrelated upstream changes.
-New picker entries inherit the first upstream model's metadata.
-Set supported inputs, reasoning levels and tool restrictions in the Codex YAML policy.
-For offline verification, pass the same saved upstream JSON to `pnpm generate:model-catalog <file>` and `pnpm check:model-catalog <file>`.
+For new picker entries or offline verification, follow the [picker policy and checks](README.md#codex-선택기-정책).
 Run `node --test tests/model-catalog.test.ts` for catalog or proxy changes.
 Run `pnpm pre-push` separately because it omits those tests.
 
