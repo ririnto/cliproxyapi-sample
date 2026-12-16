@@ -272,7 +272,7 @@ Node.js 24.6.0 이상에서 플러그인은 `NODE_USE_SYSTEM_CA=1`로 시스템 
 두 호스트의 Lean 도구 호출 제한은 420초다.
 Codex의 Lean 시작 제한은 60초다.
 Claude Code에서 같은 시작 제한이 필요하면 `MCP_TIMEOUT=60000 claude`로 실행하며, 이 값은 해당 세션의 모든 MCP 서버에 적용된다.
-[Codex 설정](.codex/config.toml)의 `[plugins."lean-plugin@sinon".mcp_servers.lean]`은 도구 승인 모드를 `prompt`로 지정한다.
+[Codex 설정](.codex/config.toml)의 `[plugins."lean-plugin@sinon".mcp_servers.lean]`에서 지정한 `approve`는 Lean 서버의 도구에만 적용된다.
 
 공식 Lean 스킬 9개는 별도 설치 없이 MCP의 `resources/list`로 찾고 `resources/read`로 읽을 수 있다.
 
@@ -287,13 +287,11 @@ Codex는 `env_vars`를 통해 사용자가 지정한 값만 전달한다.
 
 `lake-manifest.json`과 `lakefile.toml` 또는 `lakefile.lean`이 있는 승인된 Lake 프로젝트 루트에서 호스트를 시작한다.
 Claude Code는 `CLAUDE_PROJECT_DIR`로 프로젝트를 고정한다.
-Codex는 기본적으로 MCP 서버를 시작한 디렉터리를 사용하며, 스레드 밖에서는 이 경로가 `CODEX_HOME`일 수 있다.
-한 프로젝트로 고정하려면 해당 루트에서 `LEAN_PLUGIN_PROJECT="$(pwd -P)" codex`를 실행한다.
-
 Lake는 프로젝트 코드를 실행할 수 있다.
-Codex에서 프로젝트와 도구별로 실행을 승인할 수 있을 때만 `LEAN_PLUGIN_PROJECT`를 해제하고 `LEAN_PLUGIN_ALLOW_PROJECT_SELECTION=1 codex`로 시작한다.
-두 변수를 함께 설정하면 고정한 프로젝트만 사용할 수 있다.
-다른 프로젝트를 선택하려면 `lean_diagnostics`, `lean_verify`, `lean_open_verification` 호출 시 `project`에 승인된 Lake 프로젝트의 절대 경로를 지정한다.
+Codex에서 자동 승인을 사용하기 전에 `LEAN_PLUGIN_ALLOW_PROJECT_SELECTION`을 해제한다.
+승인한 프로젝트 루트에서 `LEAN_PLUGIN_PROJECT="$(pwd -P)" codex`를 실행하면 해당 프로젝트만 사용할 수 있다.
+경로를 고정하지 않으면 MCP 서버를 시작한 디렉터리를 사용하며, 스레드 밖에서는 이 경로가 `CODEX_HOME`일 수 있다.
+호출마다 다른 프로젝트를 선택하려면 먼저 Lean 승인 모드를 `prompt`로 바꾸고 사용자가 경로와 도구를 확인할 수 있을 때만 프로젝트 선택을 허용한다.
 `lean_diagnostics`의 `file`은 선택한 프로젝트 루트 기준의 상대 경로다.
 현재 디렉터리가 Lake 프로젝트가 아니면 테스트용 프로젝트로 대신 검사를 실행하지 않는다.
 
