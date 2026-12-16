@@ -257,14 +257,14 @@ Node.js 24.6.0 이상에서 `[mcp_servers.lean.env]`의 `NODE_USE_SYSTEM_CA = "1
 
 공식 Lean 스킬 9개는 별도 설치 없이 MCP의 `resources/list`로 찾고 `resources/read`로 읽을 수 있다.
 
-이 설정으로 직접 실행할 때는 [플랫폼에 맞는 공식 Lean 배포본](https://github.com/ririnto/lean-plugin#install-lean-once)을 `~/.local/share/lean-plugin/`에 압축 해제한다.
-Linux x64의 기본 설치 경로는 `~/.local/share/lean-plugin/lean-4.38.0-nightly-2026-12-09-linux/`다.
-플러그인 호스트가 `PLUGIN_ROOT`와 `PLUGIN_DATA`를 모두 제공하면 `PLUGIN_DATA` 바로 아래에 배포본의 최상위 디렉터리를 둔다.
-두 경우 모두 프로젝트와 분리된 실제 디렉터리를 사용하며 심볼릭 링크나 `LEAN_SYSROOT` 설정은 필요 없다.
+`npx --yes --ignore-scripts @lean-plugin/mcp@lean-4.38.0`으로 실행하면 npm이 [Lean 런타임](https://github.com/ririnto/lean-plugin#choose-the-runtime)을 함께 설치한다.
+`@lean-plugin/runtime`은 공통 모듈 패키지 `@lean-plugin/runtime.part1`과 `@lean-plugin/runtime.part2`, 현재 플랫폼에 맞는 실행 파일 패키지를 사용한다.
+기본 설치에서는 Lean을 따로 다운로드하거나 `LEAN_SYSROOT`를 설정할 필요가 없다.
 
-이미 다른 위치에 설치했다면 `bin/lean`과 `bin/lake`가 있는 배포본 루트의 절대 경로를 `LEAN_SYSROOT`로 지정할 수 있다.
+서버가 요구하는 버전과 일치하는 기존 Lean nightly를 사용할 때만 `LEAN_SYSROOT`를 지정한다.
+값은 `bin/lean`과 `bin/lake`가 있는 배포본 루트의 절대 경로다.
 Codex는 `env_vars`를 통해 사용자가 지정한 값만 전달한다.
-서버는 이 경로를 우선하며 값이 비어 있거나 잘못되어도 기본 경로로 재시도하지 않는다.
+서버는 이 경로를 우선하며 값이 비어 있거나 잘못되어도 npm 런타임으로 재시도하지 않는다.
 
 `lake-manifest.json`과 `lakefile.toml` 또는 `lakefile.lean`이 있는 신뢰할 수 있는 Lake 프로젝트 루트에서 로컬 Codex를 시작한다.
 Lean MCP는 기본적으로 서버를 시작한 디렉터리를 프로젝트 루트로 사용한다.
