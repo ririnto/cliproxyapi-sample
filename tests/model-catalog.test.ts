@@ -538,15 +538,19 @@ await suite("model generators", { concurrency: 2 }, async () => {
     const sample = parseDocument(generated);
     assert.partialDeepStrictEqual(sample.toJS(), {
       routing: {
-        retry: { "request-retry": 3, "max-retry-credentials": 0 }
+        retry: { "request-retry": 1, "max-retry-credentials": 0 }
       },
       upstream: {
         codex: {
           "stream-bootstrap-buffering": true,
-          "stream-bootstrap-timeout": "15s"
+          "stream-bootstrap-timeout": "0"
         }
       }
     });
+    assert.ok(generated.includes("\n    # request-retry: 3\n"));
+    assert.ok(
+      generated.includes("\n    # stream-bootstrap-buffering: false\n")
+    );
     const claude = sample.getIn(["api-keys", "claude"], true);
     assert.ok(isSeq(claude));
     const zai = claude.items.find(
