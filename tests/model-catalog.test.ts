@@ -538,7 +538,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
     const sample = parseDocument(generated);
     assert.partialDeepStrictEqual(sample.toJS(), {
       routing: {
-        retry: { "request-retry": 0, "max-retry-credentials": 0 }
+        retry: { "request-retry": 3, "max-retry-credentials": 0 }
       },
       upstream: {
         codex: {
