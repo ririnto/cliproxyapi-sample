@@ -143,6 +143,9 @@ enabled = false
 [plugins."lean-mcp@created-by-me-remote"]
 enabled = false
 
+[plugins."lean-plugin@created-by-me-remote"]
+enabled = false
+
 [plugins."modern-web-guidance@created-by-me-remote"]
 enabled = false
 
@@ -150,6 +153,9 @@ enabled = false
 enabled = false
 
 [plugins."rea@created-by-me-remote"]
+enabled = false
+
+[plugins."tlaplus-plugin@created-by-me-remote"]
 enabled = false
 
 [plugins."workgraph@created-by-me-remote"]

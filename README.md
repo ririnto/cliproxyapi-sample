@@ -345,15 +345,17 @@ GPT 모델은 기본값과 같고, Claude Haiku는 128,000토큰이다.
 Codex용 `sinon` 마켓플레이스와 [Codex 설정](.codex/config.toml)에는 이 플러그인이 없다.
 이전에 Codex에 설치했다면 `codex plugin list --json`에서 설치 ID를 확인하고 `codex plugin remove codex-app-server@sinon`으로 해당 사본만 제거한다.
 
-두 호스트의 설정은 `sinon` 마켓플레이스의 [TLA+ 플러그인](https://github.com/ririnto/tlaplus-plugin)을 활성화한다.
+두 호스트는 [TLA+](https://github.com/ririnto/tlaplus-plugin)를, Claude Code는 [Lean](https://github.com/ririnto/lean-plugin)도 `sinon` 마켓플레이스에서 설치한다.
 처음 설치할 때는 사용하는 호스트에서 `sinon`을 먼저 등록한다.
 
 | 호스트 | 마켓플레이스 등록 | 플러그인 설치 |
 | --- | --- | --- |
 | Codex | `codex plugin marketplace add https://github.com/ririnto/sinon.git --ref main` | `codex plugin add tlaplus-plugin@sinon` |
 | Claude Code | `claude plugin marketplace add https://github.com/ririnto/sinon.git#main` | `claude plugin install tlaplus-plugin@sinon` |
+| Claude Code | 등록한 마켓플레이스 사용 | `claude plugin install lean-plugin@sinon` |
 
-플러그인이 `tlaplus` MCP 서버를 제공하므로 같은 서버를 따로 등록하지 않는다.
+기존 사용자는 [마켓플레이스를 갱신](https://github.com/ririnto/sinon#update-installed-plugins)하고 이전 Git 설치본의 `tlaplus-plugin@sinon`을 업데이트한다.
+플러그인이 제공하는 MCP 서버는 따로 등록하지 않는다.
 
 두 호스트에서 [Workgraph](https://github.com/ririnto/workgraph)를 사용하려면 `sinon` 마켓플레이스에서 `workgraph@sinon`을 설치한다.
 시작 훅을 사용하던 버전은 업데이트하고 새 세션을 연다.
