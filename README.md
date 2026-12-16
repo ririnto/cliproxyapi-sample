@@ -253,7 +253,9 @@ Codex가 실행한 셸 명령은 사용자 권한으로 파일과 네트워크�
 
 [호스트별 플러그인](#호스트별-플러그인)에서 `lean-plugin@sinon`을 설치한다.
 Node.js 24.6.0 이상에서 플러그인은 `NODE_USE_SYSTEM_CA=1`로 시스템 CA 인증서도 사용한다.
-Codex의 시작 제한은 60초, 도구 호출 제한은 420초다.
+두 호스트의 Lean 도구 호출 제한은 420초다.
+Codex의 Lean 시작 제한은 60초다.
+Claude Code에서 같은 시작 제한이 필요하면 `MCP_TIMEOUT=60000 claude`로 실행하며, 이 값은 해당 세션의 모든 MCP 서버에 적용된다.
 [Codex 설정](.codex/config.toml)의 `[plugins."lean-plugin@sinon".mcp_servers.lean]`은 도구 승인 모드를 `prompt`로 지정한다.
 
 공식 Lean 스킬 9개는 별도 설치 없이 MCP의 `resources/list`로 찾고 `resources/read`로 읽을 수 있다.
@@ -269,7 +271,7 @@ Codex는 `env_vars`를 통해 사용자가 지정한 값만 전달한다.
 
 `lake-manifest.json`과 `lakefile.toml` 또는 `lakefile.lean`이 있는 승인된 Lake 프로젝트 루트에서 호스트를 시작한다.
 Claude Code는 `CLAUDE_PROJECT_DIR`로 프로젝트를 고정한다.
-Codex는 기본적으로 MCP 서버를 시작한 디렉터리를 사용한다.
+Codex는 기본적으로 MCP 서버를 시작한 디렉터리를 사용하며, 스레드 밖에서는 이 경로가 `CODEX_HOME`일 수 있다.
 한 프로젝트로 고정하려면 해당 루트에서 `LEAN_PLUGIN_PROJECT="$(pwd -P)" codex`를 실행한다.
 
 Lake는 프로젝트 코드를 실행할 수 있다.
