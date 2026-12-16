@@ -155,19 +155,19 @@ enabled = false
 [plugins."workgraph@created-by-me-remote"]
 enabled = false
 
-[plugins."agent-browser-plugin@sinon"]
+[plugins."agent-browser@sinon"]
 enabled = true
 
-[plugins."agent-desktop-plugin@sinon"]
+[plugins."agent-desktop@sinon"]
 enabled = true
 
 [plugins."clear-writing@sinon"]
 enabled = true
 
-[plugins."codegraph-plugin@sinon"]
+[plugins."codegraph@sinon"]
 enabled = true
 
-[plugins."ddgs-plugin@sinon"]
+[plugins."ddgs@sinon"]
 enabled = true
 
 [plugins."grafana-core@grafana-skills"]
