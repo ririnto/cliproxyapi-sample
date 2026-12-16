@@ -267,33 +267,27 @@ Codex가 실행한 셸 명령은 사용자 권한으로 파일과 네트워크�
 
 ## Lean MCP 사용하기
 
-[호스트별 플러그인](#호스트별-플러그인)에서 `lean-plugin@sinon`을 설치한다.
-Node.js 24.6.0 이상에서 플러그인은 `NODE_USE_SYSTEM_CA=1`로 시스템 CA 인증서도 사용한다.
-두 호스트의 Lean 도구 호출 제한은 420초다.
-Codex의 Lean 시작 제한은 60초다.
-Claude Code에서 같은 시작 제한이 필요하면 `MCP_TIMEOUT=60000 claude`로 실행하며, 이 값은 해당 세션의 모든 MCP 서버에 적용된다.
-[Codex 설정](.codex/config.toml)의 `[plugins."lean-plugin@sinon".mcp_servers.lean]`에서 지정한 `approve`는 Lean 서버의 도구에만 적용된다.
+[플러그인을 설치](#lean과-tla-설치)한 뒤 승인한 Lake 프로젝트 루트에서 호스트를 시작한다.
+루트에 `lake-manifest.json`과 `lakefile.toml` 또는 `lakefile.lean`이 있어야 한다.
+Lake는 프로젝트 코드를 실행할 수 있고 [Codex 설정](.codex/config.toml)은 Lean 도구를 자동 승인한다.
+다른 경로를 선택할 수 없도록 프로젝트를 고정한다.
 
-공식 Lean 스킬 9개는 별도 설치 없이 MCP의 `resources/list`로 찾고 `resources/read`로 읽을 수 있다.
+```sh
+unset LEAN_PLUGIN_ALLOW_PROJECT_SELECTION
+LEAN_PLUGIN_PROJECT="$(pwd -P)" codex
+```
 
-`npx --yes --ignore-scripts @lean-plugin/mcp@lean-4.38.0`으로 실행하면 npm이 [Lean 런타임](https://github.com/ririnto/lean-plugin#choose-the-runtime)을 함께 설치한다.
-`@lean-plugin/runtime`은 공통 모듈 패키지 `@lean-plugin/runtime.part1`과 `@lean-plugin/runtime.part2`, 현재 플랫폼에 맞는 실행 파일 패키지를 사용한다.
-기본 설치에서는 Lean을 따로 다운로드하거나 `LEAN_SYSROOT`를 설정할 필요가 없다.
+경로를 생략하면 서버의 작업 디렉터리가 프로젝트가 되며, 스레드 밖에서는 `CODEX_HOME`일 수 있다.
+호출마다 프로젝트를 바꿔야 한다면 먼저 Lean 승인 모드를 `prompt`로 바꾸고 사용자가 경로와 도구를 확인할 수 있을 때만 선택을 허용한다.
+Claude Code는 시작한 프로젝트에 고정되므로 다른 프로젝트에서는 새 세션을 연다.
 
-서버가 요구하는 버전과 일치하는 기존 Lean nightly를 사용할 때만 `LEAN_SYSROOT`를 지정한다.
-값은 `bin/lean`과 `bin/lake`가 있는 배포본 루트의 절대 경로다.
-Codex는 `env_vars`를 통해 사용자가 지정한 값만 전달한다.
-서버는 이 경로를 우선하며 값이 비어 있거나 잘못되어도 npm 런타임으로 재시도하지 않는다.
-
-`lake-manifest.json`과 `lakefile.toml` 또는 `lakefile.lean`이 있는 승인된 Lake 프로젝트 루트에서 호스트를 시작한다.
-Claude Code는 `CLAUDE_PROJECT_DIR`로 프로젝트를 고정한다.
-Lake는 프로젝트 코드를 실행할 수 있다.
-Codex에서 자동 승인을 사용하기 전에 `LEAN_PLUGIN_ALLOW_PROJECT_SELECTION`을 해제한다.
-승인한 프로젝트 루트에서 `LEAN_PLUGIN_PROJECT="$(pwd -P)" codex`를 실행하면 해당 프로젝트만 사용할 수 있다.
-경로를 고정하지 않으면 MCP 서버를 시작한 디렉터리를 사용하며, 스레드 밖에서는 이 경로가 `CODEX_HOME`일 수 있다.
-호출마다 다른 프로젝트를 선택하려면 먼저 Lean 승인 모드를 `prompt`로 바꾸고 사용자가 경로와 도구를 확인할 수 있을 때만 프로젝트 선택을 허용한다.
-`lean_diagnostics`의 `file`은 선택한 프로젝트 루트 기준의 상대 경로다.
-현재 디렉터리가 Lake 프로젝트가 아니면 테스트용 프로젝트로 대신 검사를 실행하지 않는다.
+`lean_diagnostics`의 `file`에는 프로젝트 기준 상대 경로를 쓴다.
+공식 Lean 가이드는 별도 설치 없이 MCP의 `resources/list`로 찾고 `resources/read`로 읽는다.
+첫 실행에서 npm이 [Lean 런타임](https://github.com/ririnto/lean-plugin#choose-the-runtime)을 설치하므로 `LEAN_SYSROOT`는 해제해 둔다.
+같은 버전의 기존 nightly를 쓸 때만 `bin/lean`과 `bin/lake`가 있는 배포본 루트의 절대 경로를 지정한다.
+빈 값이나 잘못된 경로를 지정하면 npm 런타임으로 재시도하지 않는다.
+Claude Code에서 시작 시간이 부족하면 `MCP_TIMEOUT=60000 claude`로 실행한다.
+이 제한은 해당 세션의 모든 MCP 서버에 적용된다.
 
 Linux에서는 `/usr/bin/bwrap`에 Bubblewrap이 필요하다.
 macOS에서 `lean_verify`는 Lake의 Seatbelt 샌드박스를 사용하며 의존성을 해석할 때 네트워크에 접근할 수 있다.
@@ -367,18 +361,32 @@ GPT 모델은 기본값과 같고, Claude Haiku는 128,000토큰이다.
 Codex용 `sinon` 마켓플레이스와 [Codex 설정](.codex/config.toml)에는 이 플러그인이 없다.
 이전에 Codex에 설치했다면 `codex plugin list --json`에서 설치 ID를 확인하고 `codex plugin remove codex-app-server@sinon`으로 해당 사본만 제거한다.
 
-두 호스트는 [Lean](https://github.com/ririnto/lean-plugin)과 [TLA+](https://github.com/ririnto/tlaplus-plugin)를 `sinon` 마켓플레이스에서 설치한다.
-처음 설치할 때는 사용하는 호스트에서 `sinon`을 먼저 등록한다.
+### Lean과 TLA+ 설치
 
-| 호스트 | 마켓플레이스 등록 | Lean 설치 | TLA+ 설치 |
-| --- | --- | --- | --- |
-| Codex | `codex plugin marketplace add https://github.com/ririnto/sinon.git --ref main` | `codex plugin add lean-plugin@sinon` | `codex plugin add tlaplus-plugin@sinon` |
-| Claude Code | `claude plugin marketplace add https://github.com/ririnto/sinon.git#main` | `claude plugin install lean-plugin@sinon` | `claude plugin install tlaplus-plugin@sinon` |
+Node.js 24.6.0 이상과 `npx`를 준비하고 사용하는 호스트의 명령만 실행한다.
+`sinon`을 이미 등록했다면 첫 줄 대신 [마켓플레이스를 갱신](https://github.com/ririnto/sinon#update-installed-plugins)하고 기존 Git 버전의 [TLA+](https://github.com/ririnto/tlaplus-plugin)도 업데이트한다.
 
-기존 사용자는 [마켓플레이스를 갱신](https://github.com/ririnto/sinon#update-installed-plugins)하고 이전 Git 설치본의 `tlaplus-plugin@sinon`을 업데이트한다.
-Codex에서 기존 `[mcp_servers.lean]`과 `[mcp_servers.lean.env]`를 제거하고 플러그인의 승인 설정은 유지한다.
-`created-by-me-remote`의 `lean-mcp`, `lean-plugin`, `tlaplus-plugin`은 비활성 상태로 둔다.
-`codex mcp list --json`에서 `lean`과 `tlaplus`가 각각 한 번만 나타나는지 확인한다.
+Codex에서 기존 Lean 직접 등록을 쓰던 경우 `[mcp_servers.lean]`과 그 하위 설정을 제거한다.
+[Codex 설정](.codex/config.toml)처럼 개인 사본은 비활성으로 두고 [Lean 프로젝트를 고정](#lean-mcp-사용하기)한 뒤 도구를 사용한다.
+
+```sh
+codex plugin marketplace add https://github.com/ririnto/sinon.git --ref main
+codex plugin add lean-plugin@sinon
+codex plugin add tlaplus-plugin@sinon
+codex mcp list --json
+```
+
+Codex 목록에 `lean`과 `tlaplus`가 각각 한 번만 나타나는지 확인한다.
+Claude Code에서는 두 플러그인이 모두 활성 상태인지 확인한다.
+
+```sh
+claude plugin marketplace add https://github.com/ririnto/sinon.git#main
+claude plugin install lean-plugin@sinon
+claude plugin install tlaplus-plugin@sinon
+claude plugin list --json
+```
+
+### Workgraph 설치
 
 두 호스트에서 [Workgraph](https://github.com/ririnto/workgraph)를 사용하려면 `sinon` 마켓플레이스에서 `workgraph@sinon`을 설치한다.
 시작 훅을 사용하던 버전은 업데이트하고 새 세션을 연다.
