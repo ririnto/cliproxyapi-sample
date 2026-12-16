@@ -137,14 +137,21 @@ pnpm --silent explain:route glm-5.4
 기존 설정을 사용한다면 [샘플](config.example.yaml)의 `routing.retry`와 `upstream.codex`에서 다음 값을 병합한다.
 
 - `routing.retry.max-retry-credentials: 0`은 같은 별칭으로 요청할 수 있는 모든 후보를 허용한다.
+- `routing.retry.request-retry: 1`은 첫 순회에서 모든 후보가 실패하면 재시도 가능한 오류에 한해 한 번 더 순회하도록 한다.
 - `upstream.codex.stream-bootstrap-buffering: true`는 Codex가 스트림 시작 직후 보낸 속도 제한 오류도 출력 전에 처리할 수 있게 한다.
-- `upstream.codex.stream-bootstrap-timeout: "15s"`는 시작 이벤트를 보류할 시간을 다음 프레임이 도착할 때 확인한다.
+
+`upstream.codex.stream-bootstrap-timeout`의 기본값 `"0"`은 시작 이벤트를 보류하는 시간에 제한을 두지 않는다.
+버퍼 한도는 48프레임과 1 MiB 중 먼저 도달하는 쪽이다.
+SSE에서는 빈 줄과 주석을 포함한 각 줄을 한 프레임으로 세고, WebSocket에서는 메시지 하나를 한 프레임으로 센다.
+기존 설정에 `"15s"`가 있다면 `"0"`으로 바꿔 15초 뒤에도 첫 출력 전 전환을 허용한다.
+첫 이벤트 전달이 늦어질 수 있으므로 역방향 프록시를 사용한다면 읽기 제한 시간을 확인한다.
 
 예를 들어 Z.AI가 `glm-5.4` 요청에 HTTP 429를 반환하면 프록시는 Mistral의 `zai-glm-5-4`를 시도한다.
 이미 Z.AI에 고정된 세션도 기본값인 `routing.session-affinity-rebind-on: "any"`에서 전환할 수 있다.
 응답 본문을 출력한 뒤에는 요청을 다시 보내지 않는다.
 
-모든 후보가 429를 반환하면 기본값인 `routing.retry.request-retry: 3`에 따라 최대 세 번 더 순회한다.
+CLIProxyAPI v8.1.27은 HTTP 403, 408, 429, 500, 502, 503, 504와 일시적인 전송 오류에서 추가 순회를 허용한다.
+두 공급자가 계속 429를 반환하면 각각 두 번씩 시도한 뒤 마지막 오류를 반환한다.
 공급자나 키별 재시도 설정이 우선한다.
 `routing.cooldown.disable-cooling: true`는 후속 요청에서 실패한 후보를 일시적으로 제외하지 않도록 한다.
 
