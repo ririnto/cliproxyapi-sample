@@ -97,7 +97,7 @@ url = "https://mcp.grep.app"
 
 [mcp_servers.lean]
 command = "npx"
-args = ["--yes", "--ignore-scripts", "@lean-mcp/lean-mcp@lean-4.38.0"]
+args = ["--yes", "--ignore-scripts", "@lean-plugin/mcp@lean-4.38.0"]
 default_tools_approval_mode = "prompt"
 env_vars = ["LEAN_SYSROOT"]
 startup_timeout_sec = 60
