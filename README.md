@@ -265,7 +265,7 @@ NODE_USE_SYSTEM_CA = "1"
 
 전체 파일을 적용하면 `approval_policy = "never"`와 `sandbox_mode = "danger-full-access"`도 적용된다.
 Codex가 실행한 셸 명령은 사용자 권한으로 파일과 네트워크에 접근한다.
-앱과 Context7, grep_app의 도구는 기본 승인 모드가 `approve`이고 Lean 도구는 `prompt`다.
+앱과 MCP 도구의 자동 승인 범위를 확인하고 [Lean 프로젝트를 고정](#lean-mcp-사용하기)한다.
 [OpenCode V2 설정](opencode.json)은 모든 작업과 리소스에 `allow`를 지정한다.
 두 클라이언트의 유효 권한은 프로젝트 신뢰 및 조직 정책의 영향도 받는다.
 
