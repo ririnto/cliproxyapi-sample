@@ -549,11 +549,13 @@ await suite("model generators", { concurrency: 2 }, async () => {
         payload: {
           "override-raw": [
             {
-              models: ["github_copilot/*", "copilot/*"].map((name) => ({
-                name,
-                protocol: "openai",
-                match: [{ "messages.@reverse.0.role": "developer" }]
-              })),
+              models: [
+                {
+                  name: "github_copilot/*",
+                  protocol: "openai",
+                  match: [{ "messages.@reverse.0.role": "developer" }]
+                }
+              ],
               params: { "messages.-1": '{"role":"user","content":""}' }
             }
           ]

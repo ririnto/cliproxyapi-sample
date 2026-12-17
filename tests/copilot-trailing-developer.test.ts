@@ -234,7 +234,7 @@ const proxy = async (t: TestContext, upstreamPort: number) => {
     150
   );
   assert.ok(ready, `proxy did not start:\n${log}`);
-  return async (model: string, messages: Message[], stream = false) => {
+  const send = async (model: string, messages: Message[], stream = false) => {
     const response = await fetch(`${base}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -243,6 +243,16 @@ const proxy = async (t: TestContext, upstreamPort: number) => {
     assert.equal(response.status, 200, await response.clone().text());
     return { text: await response.text() };
   };
+  const responses = async (model: string, input: Message[]) => {
+    const response = await fetch(`${base}/v1/responses`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model, input })
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    return { text: await response.text() };
+  };
+  return { send, responses };
 };
 
 const setup = async (t: TestContext) => {
@@ -250,8 +260,8 @@ const setup = async (t: TestContext) => {
   t.after(() => {
     server.close();
   });
-  const send = await proxy(t, server.port);
-  return { recorded: server.recorded, send };
+  const { send, responses } = await proxy(t, server.port);
+  return { recorded: server.recorded, send, responses };
 };
 
 const environment = [
@@ -310,6 +320,20 @@ await suite(
       ]);
       assert.match(response.text, /^data: /mu);
     });
+
+    await it(
+      "does the same for a Responses API request",
+      { skip },
+      async (t) => {
+        const { recorded, responses } = await setup(t);
+        await responses("gpt-6.2-sol", [...environment, trailing]);
+        assert.deepEqual(recorded.at(-1)?.messages, [
+          ...environment,
+          trailing,
+          blankUser
+        ]);
+      }
+    );
 
     await it(
       "keeps a developer message that follows tool results in place",

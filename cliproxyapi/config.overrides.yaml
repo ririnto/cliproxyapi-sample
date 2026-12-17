@@ -79,10 +79,6 @@
                 protocol: openai
                 match:
                   - messages.@reverse.0.role: developer
-              - name: copilot/*
-                protocol: openai
-                match:
-                  - messages.@reverse.0.role: developer
             params:
               messages.-1: '{"role":"user","content":""}'
         filter:

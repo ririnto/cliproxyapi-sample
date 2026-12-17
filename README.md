@@ -147,6 +147,7 @@ Copilot만 해당 모델을 제공하면 첫 요청부터 Copilot을 사용한�
 Copilot으로 보내는 Chat Completions 요청의 마지막 메시지가 `developer`이면 응답이 중복되거나 깨질 수 있다.
 `requests.payload.override-raw`는 이때 빈 `user` 메시지를 하나 덧붙인다.
 마지막이 `user`나 `tool`인 요청과 다른 공급자의 요청은 바꾸지 않는다.
+Copilot OAuth 경로는 `developer`를 `system`으로 바꾸므로 이 규칙은 `github_copilot` 호환 공급자에만 적용된다.
 
 `fork`를 생략하면 별칭으로 연결한 Copilot 모델은 `/v1/models`에 별칭으로만 공개된다.
 모델별 별칭과 컨텍스트 한도는 [Copilot 모델 설정](cliproxyapi/config.overrides.yaml)에서 확인한다.
