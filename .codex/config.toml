@@ -134,6 +134,9 @@ enabled = false
 [plugins."lean-plugin@created-by-me-remote"]
 enabled = false
 
+[plugins."mattpocock-skills@created-by-me-remote"]
+enabled = false
+
 [plugins."modern-web-guidance@created-by-me-remote"]
 enabled = false
 
