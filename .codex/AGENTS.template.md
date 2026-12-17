@@ -42,3 +42,10 @@ Complete authorized GitHub work on owned repositories.
 Forks require separate authorization.
 Check the outgoing changes for personal or sensitive information before publishing.
 Never push directly to a protected branch.
+
+When opening a pull request, plan to delete its head branch after merge if no follow-up work or dependent pull request needs it.
+If the branch is still unneeded when you merge, use the per-PR deletion option, such as `gh pr merge --delete-branch`.
+If someone else will merge, record the cleanup plan in the pull request.
+
+Prefer squash merge when the pull request should land and be reverted as one change.
+Use a merge commit when individual commits need to be tracked or reverted separately or another branch depends on their history.
