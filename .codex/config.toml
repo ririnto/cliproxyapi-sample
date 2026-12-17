@@ -167,6 +167,9 @@ enabled = true
 [plugins."grafana-core@grafana-skills"]
 enabled = true
 
+[plugins."herdr@sinon"]
+enabled = true
+
 [plugins."i-have-adhd@i-have-adhd"]
 enabled = true
 
