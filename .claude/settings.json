@@ -28,7 +28,7 @@
     "i-have-adhd@i-have-adhd": true,
     "kotest-skills@kotest": true,
     "kotlin-lsp@claude-plugins-official": true,
-    "lean-plugin@sinon": true,
+    "lean@sinon": true,
     "mattpocock-skills@mattpocock": true,
     "modern-web-guidance@googlechrome": true,
     "plugin-dev@claude-plugins-official": true,
@@ -37,7 +37,7 @@
     "stop-slop@sinon": true,
     "superpowers@superpowers-marketplace": true,
     "swift-lsp@claude-plugins-official": false,
-    "tlaplus-plugin@sinon": true,
+    "tlaplus@sinon": true,
     "workgraph@sinon": true
   },
   "env": {
