@@ -9,8 +9,6 @@ oauth:
         max-context-length: 272000
       - name: gpt-6.3-astra
         max-context-length: 272000
-      - name: gpt-daybreak-blue-latest
-        max-context-length: 272000
 
 sources:
   - type: codex-catalog

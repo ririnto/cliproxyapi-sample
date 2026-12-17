@@ -26,6 +26,7 @@ const codexExclusions = [
   "gpt-6.1-sol",
   "gpt-6-astra",
   "gpt-6.2-astra",
+  "gpt-daybreak-blue-latest",
   "gpt-daybreak-red-latest"
 ];
 const retainedModels = [
@@ -34,8 +35,7 @@ const retainedModels = [
   "gpt-6-sol",
   "gpt-6-luna",
   "gpt-6.1-terra",
-  "gpt-6.2-sol",
-  "gpt-daybreak-blue-latest"
+  "gpt-6.2-sol"
 ];
 
 const stage = (t: TestContext) => {
@@ -93,7 +93,7 @@ const generateProxy = async (cwd: string) =>
     JSON.stringify({
       models: [...codexExclusions, ...retainedModels].map((slug) => ({
         slug,
-        visibility: slug === "gpt-daybreak-blue-latest" ? "hide" : "list",
+        visibility: "list",
         context_window: 272_000,
         max_context_window: 872_000
       }))
@@ -445,7 +445,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
           input_modalities: ["text", "image", "audio"],
           supported_reasoning_levels: ["low", "medium", "high", "xhigh", "max"],
           default_reasoning_level: "medium",
-          visibility: slug === "gpt-daybreak-blue-latest" ? "hide" : "list",
+          visibility: "list",
           context_window: 272_000
         }))
       })
@@ -471,7 +471,6 @@ await suite("model generators", { concurrency: 2 }, async () => {
     for (const slug of [
       "gpt-6-sol",
       "gpt-6-luna",
-      "gpt-daybreak-blue-latest",
       "gpt-6.3-astra",
       "gpt-6.1-terra"
     ]) {
@@ -573,7 +572,6 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.equal(windows.get("gpt-6.3-astra"), 272_000);
     assert.equal(windows.get("gpt-6-sol"), 272_000);
     assert.equal(windows.get("gpt-6-luna"), 272_000);
-    assert.equal(windows.get("gpt-daybreak-blue-latest"), 272_000);
     await checkRoute(cwd, "glm-5.4", "resolved", [
       { provider: "zai", model: "glm-5.4", priority: 1 },
       { provider: "mistral", model: "zai-glm-5-4", priority: 0 }

@@ -197,6 +197,12 @@
         "input": 0.1,
         "output": 0.5
       },
+      "gpt-6-sol": {
+        "cacheRead": 0.1,
+        "cacheWrite": 2.5,
+        "input": 2,
+        "output": 10
+      },
       "gpt-6.3-astra": {
         "cacheRead": 0.4,
         "cacheWrite": 10,
@@ -241,6 +247,11 @@
     "gpt-6-luna": {
       "autoCompactWindow": 272000,
       "effortLevel": "xhigh",
+      "maxEffortLevel": "max"
+    },
+    "gpt-6-sol": {
+      "autoCompactWindow": 272000,
+      "effortLevel": "medium",
       "maxEffortLevel": "max"
     },
     "gpt-6.1-terra": {
