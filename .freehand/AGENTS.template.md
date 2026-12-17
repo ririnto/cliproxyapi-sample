@@ -10,6 +10,8 @@
 - Hand off prompts involving secrets, sign-in, permissions outside the task, or changes to sharing or public visibility.
 - Never bypass required human approval, hook trust, or security controls.
 - Verify the result through the interface the user relies on.
+- Complete the requested work before reporting the results.
+  Omit interim progress updates.
 - In the final reply, state the outcome, the evidence, and any material assumption or remaining blocker.
 
 ## Change code and tests
