@@ -291,8 +291,8 @@ Codex에서 기존 Lean 직접 등록을 쓰던 경우 `[mcp_servers.lean]`과 �
 
 ```sh
 codex plugin marketplace add https://github.com/ririnto/sinon.git --ref main
-codex plugin add lean-plugin@sinon
-codex plugin add tlaplus-plugin@sinon
+codex plugin add lean@sinon
+codex plugin add tlaplus@sinon
 codex mcp list --json
 ```
 
@@ -301,8 +301,8 @@ Claude Code에서는 두 플러그인이 모두 활성 상태인지 확인한다
 
 ```sh
 claude plugin marketplace add https://github.com/ririnto/sinon.git#main
-claude plugin install lean-plugin@sinon
-claude plugin install tlaplus-plugin@sinon
+claude plugin install lean@sinon
+claude plugin install tlaplus@sinon
 claude plugin list --json
 ```
 

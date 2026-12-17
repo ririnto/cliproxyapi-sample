@@ -173,10 +173,10 @@ enabled = true
 [plugins."kotest-skills@kotest"]
 enabled = true
 
-[plugins."lean-plugin@sinon"]
+[plugins."lean@sinon"]
 enabled = true
 
-[plugins."lean-plugin@sinon".mcp_servers.lean]
+[plugins."lean@sinon".mcp_servers.lean]
 default_tools_approval_mode = "approve"
 
 [plugins."mattpocock-skills@mattpocock"]
@@ -194,7 +194,7 @@ enabled = true
 [plugins."stop-slop@sinon"]
 enabled = true
 
-[plugins."tlaplus-plugin@sinon"]
+[plugins."tlaplus@sinon"]
 enabled = true
 
 [plugins."workgraph@sinon"]
