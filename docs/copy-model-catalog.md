@@ -23,5 +23,8 @@ node .codex/generate-model-catalog.ts ./models.json
 node .codex/generate-model-catalog.ts ./models.json --check
 ```
 
+Keep `match` inside each model entry when copying `requests.payload.override-raw`.
+CLIProxyAPI ignores a rule-level `match`, so the rule would then apply to every request from the matched models.
+
 Review `.codex/model_catalog.json` and run the destination's tests.
 Run `node --test tests/model-catalog.test.ts` in the sample checkout only, since it also needs the proxy generator and fixtures.

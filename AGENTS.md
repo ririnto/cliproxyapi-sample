@@ -11,6 +11,8 @@ Edit per-model effort exclusions in the picker policy and OAuth exclusions in th
 Review the generated diff for unrelated upstream changes.
 For new picker entries or offline verification, follow the [picker policy and checks](README.md#codex-선택기-정책).
 Run `node --test tests/model-catalog.test.ts` for catalog or proxy changes.
+Run `node --test tests/copilot-trailing-developer.test.ts` after changing the Copilot payload rules.
+It needs `cliproxyapi` on `PATH` and skips otherwise.
 Run `pnpm pre-push` separately because it omits those tests.
 
 ## Edit user instruction templates

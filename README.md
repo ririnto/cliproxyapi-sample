@@ -135,7 +135,7 @@ SSE는 빈 줄과 주석을 포함한 줄 단위로, WebSocket은 메시지 단�
 
 ### 할당량 소진 시 Copilot으로 전환
 
-[생성된 샘플](config.example.yaml)에서 `oauth.model-alias.copilot`, `oauth.settings.copilot`, `oauth.excluded-models`와 `requests.payload.filter`를 설치한 설정에 병합한다.
+[생성된 샘플](config.example.yaml)에서 `oauth.model-alias.copilot`, `oauth.settings.copilot`, `oauth.excluded-models`, `requests.payload.override-raw`와 `requests.payload.filter`를 설치한 설정에 병합한다.
 ChatGPT를 먼저 사용하려면 Codex OAuth 계정 JSON의 최상위에 `"priority": 1`을 추가하고 Copilot은 기본 우선순위로 둔다.
 다른 공급자를 우선할 때도 해당 계정의 우선순위를 Copilot보다 높게 설정한다.
 
@@ -143,6 +143,10 @@ ChatGPT를 먼저 사용하려면 Codex OAuth 계정 JSON의 최상위에 `"prio
 Copilot만 해당 모델을 제공하면 첫 요청부터 Copilot을 사용한다.
 전환되지 않으면 Copilot 계정의 모델 접근 권한과 계정별 `excluded_models`를 확인한다.
 계정별 제외 목록이 공급자 설정보다 우선한다.
+
+Copilot으로 보내는 Chat Completions 요청의 마지막 메시지가 `developer`이면 응답이 중복되거나 깨질 수 있다.
+`requests.payload.override-raw`는 이때 빈 `user` 메시지를 하나 덧붙인다.
+마지막이 `user`나 `tool`인 요청과 다른 공급자의 요청은 바꾸지 않는다.
 
 `fork`를 생략하면 별칭으로 연결한 Copilot 모델은 `/v1/models`에 별칭으로만 공개된다.
 모델별 별칭과 컨텍스트 한도는 [Copilot 모델 설정](cliproxyapi/config.overrides.yaml)에서 확인한다.
@@ -397,6 +401,9 @@ Codex CLI를 재시작한다.
 프록시 생성기는 [CLIProxyAPI의 main 샘플](https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml)에 로컬 설정을 적용한다.
 `pnpm check:cliproxyapi`와 `pnpm check:model-catalog`는 시스템 임시 디렉터리 아래에 작업 디렉터리를 만들어 생성 결과를 파일로 쓰고 포맷한 뒤 추적 파일과 비교한다.
 차이가 나면 추적 파일을 변경하지 않고 종료 상태 1을 반환한다.
+
+Copilot 요청 재정의를 바꿨다면 `cliproxyapi`를 설치한 뒤 `node --test tests/copilot-trailing-developer.test.ts`를 실행한다.
+이 검사는 격리한 프록시와 모의 상위 서버로 마지막 `developer` 메시지 처리를 확인하며, `cliproxyapi`가 없으면 건너뛴다.
 
 ### Codex 선택기 정책
 

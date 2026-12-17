@@ -534,6 +534,18 @@ requests:
               - reasoning.context: all_turns
         params:
           reasoning.context: current_turn
+    override-raw:
+      - models:
+          - name: github_copilot/*
+            protocol: openai
+            match:
+              - messages.@reverse.0.role: developer
+          - name: copilot/*
+            protocol: openai
+            match:
+              - messages.@reverse.0.role: developer
+        params:
+          messages.-1: '{"role":"user","content":""}'
     filter:
       - models:
           - name: github_copilot/gpt-*
