@@ -544,6 +544,22 @@ await suite("model generators", { concurrency: 2 }, async () => {
           "stream-bootstrap-buffering": true,
           "stream-bootstrap-timeout": "0"
         }
+      },
+      requests: {
+        payload: {
+          "override-raw": [
+            {
+              models: [
+                {
+                  name: "github_copilot/*",
+                  protocol: "openai",
+                  match: [{ "messages.@reverse.0.role": "developer" }]
+                }
+              ],
+              params: { "messages.-1": '{"role":"user","content":""}' }
+            }
+          ]
+        }
       }
     });
     assert.ok(generated.includes("\n    # request-retry: 3\n"));
