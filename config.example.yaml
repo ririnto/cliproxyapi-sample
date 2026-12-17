@@ -544,8 +544,8 @@ requests:
           messages.-1: '{"role":"user","content":""}'
     filter:
       - models:
-          - name: github_copilot/gpt-*
-            protocol: codex
+          # - name: github_copilot/gpt-*
+          #   protocol: codex
           - name: copilot/gpt-*
             protocol: openai-response
         params:
