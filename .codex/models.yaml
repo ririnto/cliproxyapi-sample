@@ -8,6 +8,7 @@ excluded-models:
   - gpt-6.1-sol
   - gpt-6-astra
   - gpt-6.2-astra
+  - gpt-daybreak-blue-latest
   - gpt-daybreak-red-latest
 models:
   - slug: gpt-6.3-astra
@@ -17,8 +18,6 @@ models:
   - slug: gpt-6-luna
     exclude-effort:
       - max
-  - slug: gpt-daybreak-blue-latest
-    visibility: list
   - slug: glm-5.4
     input_modalities:
       - text

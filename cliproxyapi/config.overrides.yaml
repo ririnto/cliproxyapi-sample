@@ -52,6 +52,13 @@
         override:
           # @effort-overrides
           - models:
+              - name: gpt-6-sol
+                protocol: codex
+              - name: openai/gpt-6-sol
+                protocol: codex
+            params:
+              access_programs.cyber: daybreak_blue
+          - models:
               - name: zai-glm-*
               - name: deepseek-v4-1-flash-1017
               - name: mistral-large-4
@@ -155,6 +162,14 @@
           - name: claude-sonnet-5-5
             max-context-length: 372000
         copilot:
+          - name: copilot/gpt-6.2-sol
+            max-context-length: 272000
+          - name: copilot/gpt-6.3-astra
+            max-context-length: 272000
+          - name: copilot/gpt-6.1-terra
+            max-context-length: 272000
+          - name: copilot/gpt-6-luna
+            max-context-length: 272000
           - name: copilot/claude-fable-5.2
             max-context-length: 372000
           - name: copilot/claude-haiku-5.5
@@ -182,6 +197,7 @@
           - gpt-6.1-sol
           - gpt-6-astra
           - gpt-6.2-astra
+          - gpt-daybreak-blue-latest
           - gpt-daybreak-red-latest
         claude:
           - claude-3-5-haiku-20241022

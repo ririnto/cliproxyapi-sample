@@ -10,6 +10,10 @@
         "model": "gpt-6.3-astra",
         "reasoning_effort": "xhigh",
         "model_options": {
+          "gpt-6-sol": {
+            "context_window": 272000,
+            "reasoning_effort": "medium"
+          },
           "gpt-6.2-sol": {
             "context_window": 272000,
             "reasoning_effort": "high"
@@ -24,7 +28,7 @@
           }
         }
       },
-      "models": ["gpt-6.2-sol", "gpt-6.3-astra", "mai-code-2"]
+      "models": ["gpt-6-sol", "gpt-6.2-sol", "gpt-6.3-astra", "mai-code-2"]
     },
     "chat-completions": {
       "name": "Chat Completions",
@@ -87,6 +91,10 @@
   "model": "gpt-6.3-astra",
   "reasoning_effort": "xhigh",
   "model_options": {
+    "gpt-6-sol": {
+      "context_window": 272000,
+      "reasoning_effort": "medium"
+    },
     "gpt-6.2-sol": {
       "context_window": 272000,
       "reasoning_effort": "high"
