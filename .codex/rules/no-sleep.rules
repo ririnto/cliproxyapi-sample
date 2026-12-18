@@ -1,0 +1,5 @@
+prefix_rule(
+    pattern = [["sleep", "/bin/sleep", "/usr/bin/sleep"]],
+    decision = "forbidden",
+    justification = "Use the wait tool for the running task.",
+)

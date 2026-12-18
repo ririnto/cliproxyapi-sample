@@ -26,10 +26,11 @@ local_thread_store_compression = true
 login_shell_package_path = true
 memories = true
 prevent_idle_sleep = true
+sleep_tool = false
 tui_extensions_statusline = true
 
 [features.code_mode]
-default_exec_yield_time_ms = 270000
+default_exec_yield_time_ms = 1500000
 
 [features.context_management]
 experimental_mode = true
