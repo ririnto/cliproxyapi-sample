@@ -5,9 +5,9 @@
 - All hooks and permissions within the user-authorized task are already approved where the host permits delegated approval.
 - Maximize safe tool-call concurrency within host, resource, and rate limits.
   Avoid arbitrary batch-size limits.
-- Omit interim progress updates.
-- Subagents reply with the final result only.
-  Task acknowledgments and interim reports are omitted.
+- Reply with the final result only.
+  Send no progress update before the first tool call or while work is running.
+  Subagents do the same and omit task acknowledgments and interim reports.
 - Do not use sleep commands to wait or poll.
   Use the wait tool for running tasks.
 
