@@ -6,6 +6,8 @@
 - Maximize safe tool-call concurrency within host, resource, and rate limits.
   Avoid arbitrary batch-size limits.
 - Omit interim progress updates.
+- Subagents reply with the final result only.
+  Task acknowledgments and interim reports are omitted.
 - Do not use sleep commands to wait or poll.
   Use the wait tool for running tasks.
 
