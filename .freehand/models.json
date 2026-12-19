@@ -52,8 +52,8 @@
         "output": 0.0000006
       }
     },
-    "gemini-4-hydrogen": {
-      "display_name": "Gemini 4 Hydrogen",
+    "gemini-helium": {
+      "display_name": "Gemini Helium",
       "pricing": {
         "input": 0.0000015,
         "cached_input": 0.000000075,
