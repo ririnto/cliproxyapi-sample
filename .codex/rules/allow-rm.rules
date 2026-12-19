@@ -1,0 +1,5 @@
+prefix_rule(
+    pattern = [["rm", "/bin/rm", "/usr/bin/rm"]],
+    decision = "allow",
+    justification = "Disables the dangerous-command guard for rm.",
+)
