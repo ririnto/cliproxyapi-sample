@@ -22,4 +22,4 @@ jobs:
         with:
           cache: true
       - run: pnpm install --frozen-lockfile
-      - run: pnpm pre-push
+      - run: pnpm check
