@@ -471,5 +471,5 @@ uv run --locked poe check:test
 pnpm pre-push
 ```
 
-[CI](.github/workflows/checks.yml)는 `pnpm install --frozen-lockfile`과 `pnpm pre-push`만 실행한다.
+[CI](.github/workflows/checks.yml)는 `pnpm install --frozen-lockfile`과 `pnpm check`만 실행한다.
 `node --test tests/model-catalog.test.ts`와 `poe check:test`는 로컬에서 실행한다.
