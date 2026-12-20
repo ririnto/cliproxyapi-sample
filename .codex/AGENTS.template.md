@@ -9,7 +9,8 @@
   Send no progress update before the first tool call or while work is running.
   Subagents do the same and omit task acknowledgments and interim reports.
 - Do not use sleep commands to wait or poll.
-  Use the wait tool for running tasks.
+  Use the wait tool for running tasks with a 1,500,000 ms timeout when supported.
+  The wait may return as soon as a task completes.
 
 ## Change code and tests
 
