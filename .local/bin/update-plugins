@@ -5,6 +5,7 @@ Requires Python 3.9+ and the relevant CLIs. Uses only the standard library.
 Both inventories come from the native JSON CLIs. Disabled Codex plugins are skipped.
 User installations take precedence over duplicate Claude project/local records.
 Missing-project registry entries are removed by atomic replacement without backups.
+Plugins a marketplace no longer lists are uninstalled; their caches are pruned as unused.
 The shebang adds common user, asdf, Cargo, Homebrew, and system executable paths.
 Marketplace and plugin commands run concurrently, with same-plugin scopes serialized.
 Reconcile lost updates serially and verify the final inventory before pruning.
@@ -34,6 +35,10 @@ from threading import Lock
 CODEX_RUNTIME_MARKETS = {"openai-bundled", "openai-primary-runtime"}
 DATA_ERRORS = (OSError, ValueError, KeyError, TypeError, RuntimeError)
 OUTPUT_LOCK = Lock()
+
+
+class Unlisted(ValueError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -177,9 +182,17 @@ def run(job: Job, timeout: int, env: dict[str, str]) -> dict | list:
             if isinstance(data, dict)
             else None
         )
-        raise ValueError(
+        message = (
             f"exit {process.returncode}: {detail or stderr.strip() or 'command failed'}"
         )
+        if (
+            job.tool == "claude"
+            and job.stage == "update"
+            and isinstance(data, dict)
+            and data.get("failureCode") == "not_found"
+        ):
+            raise Unlisted(message)
+        raise ValueError(message)
     return data
 
 
@@ -652,6 +665,63 @@ def refresh_market(job: Job, args: argparse.Namespace, env: dict[str, str]) -> N
         raise ValueError("Codex did not refresh the requested marketplace")
 
 
+def unlisted(
+    job: Job, row: dict, home: Path, timeout: int, env: dict[str, str]
+) -> bool:
+    """Report whether the CLI found the plugin absent from a loaded marketplace.
+
+    The inventory diagnoses enabled plugins only. Any other plugin is checked
+    against a marketplace manifest the CLI accepts, at the location it reports.
+    """
+    name, _, market = job.target.rpartition("@")
+    if row.get("errorDetails"):
+        return any(
+            isinstance(detail, dict)
+            and detail.get("type") == "plugin-not-found"
+            and detail.get("cause") == "not-listed"
+            and detail.get("plugin") == name
+            and detail.get("marketplace") == market
+            for detail in row["errorDetails"]
+        )
+    try:
+        listing = run(
+            Job(
+                "inventory",
+                "claude",
+                "marketplaces",
+                ("marketplace", "list", "--json"),
+                cwd=home,
+            ),
+            timeout,
+            env,
+        )
+        manifest = (
+            Path({item["name"]: item["installLocation"] for item in listing}[market])
+            / ".claude-plugin"
+            / "marketplace.json"
+        )
+        checked = run(
+            Job(
+                "inventory",
+                "claude",
+                job.target,
+                ("validate", str(manifest), "--json"),
+                cwd=home,
+            ),
+            timeout,
+            env,
+        )
+        catalog = (
+            read_json(manifest)["plugins"]
+            if isinstance(checked, dict) and checked.get("success") is True
+            else None
+        )
+    except DATA_ERRORS:
+        return False
+    # The CLI refuses to load an empty catalog, even though validate accepts it.
+    return bool(catalog) and all(plugin.get("name") != name for plugin in catalog)
+
+
 def apply_update(
     job: Job, args: argparse.Namespace, env: dict[str, str], *, repair: bool = False
 ) -> dict | None:
@@ -674,10 +744,17 @@ def apply_update(
             if scope_key(first) != scope_key(row):
                 raise ValueError("CLI would target another project registration")
         if missing_claude_cache(row):
+            if unlisted(job, row, home, args.timeout, env):
+                raise Unlisted("cache is missing for an unlisted plugin")
             if not repair:
                 raise ValueError("missing cache; deferred to serial repair")
             return {**repair_claude(job, home, args.timeout, env), "repaired": True}
-    data = run(job, args.timeout, env)
+    try:
+        data = run(job, args.timeout, env)
+    except Unlisted as error:
+        if not unlisted(job, row, home, args.timeout, env):
+            raise ValueError(str(error)) from None
+        raise
     if not isinstance(data, dict) or (
         job.tool == "claude" and data.get("outcome") != "ok"
     ):
@@ -780,6 +857,7 @@ def update_tool(
     blocked = set()
     native_before = {}
     candidates = []
+    removal = []
     for job in updates:
         name, market = job.target.rsplit("@", 1)
         if market in bad_markets:
@@ -820,6 +898,17 @@ def update_tool(
                     f"{version or 'CLI completed'}; awaiting verification",
                     progress=progress,
                 )
+        except Unlisted:
+            market = job.target.rsplit("@", 1)[1]
+            # A catalog this run did not refresh cannot authorize a removal.
+            if args.no_prune or args.skip_marketplaces:
+                blocked.add(job.target)
+            else:
+                removal.append(job)
+            detail = f"no longer listed in marketplace {market}"
+            if args.skip_marketplaces:
+                detail += "; refresh marketplaces to remove it"
+            record(results, job, "skipped", detail, progress=progress)
         except DATA_ERRORS as error:
             attempts[job] = (None, str(error))
             record(results, job, "retry", str(error), progress=progress)
@@ -869,6 +958,16 @@ def update_tool(
                             )
                         else:
                             record(results, job, "completed", "serial retry verified")
+                except Unlisted:
+                    market = job.target.rsplit("@", 1)[1]
+                    if args.no_prune or args.skip_marketplaces:
+                        blocked.add(job.target)
+                    else:
+                        removal.append(job)
+                    detail = f"no longer listed in marketplace {market}"
+                    if args.skip_marketplaces:
+                        detail += "; refresh marketplaces to remove it"
+                    record(results, job, "skipped", detail)
                 except DATA_ERRORS as retry_error:
                     blocked.add(job.target)
                     record(results, job, "failed", str(retry_error))
@@ -889,8 +988,11 @@ def update_tool(
 
     # Inherited records share user-managed content. Uninstall only a still
     # undeclared, unchanged duplicate, after its user update has been verified.
+    targets = {job.target for job in removal}
     if tool == "claude" and not args.no_prune:
         for original, expected in inherited:
+            if original.target in targets:
+                continue
             user_job = next(
                 (
                     job
@@ -976,6 +1078,59 @@ def update_tool(
                     str(path),
                     path=str(path),
                 )
+    # A plugin its marketplace no longer lists cannot be updated or reinstalled.
+    # Remove it and its inherited duplicates through the native CLI, now that no
+    # other writer for this tool is running.
+    duplicates = [job for job, _ in inherited if job.target in targets]
+    for job in [*removal, *duplicates]:
+        market = job.target.rsplit("@", 1)[1]
+        cleanup = Job(
+            "registry",
+            tool,
+            job.target,
+            ("uninstall", job.target, "--scope", job.scope, "--json"),
+            job.scope,
+            job.cwd,
+        )
+        try:
+            row = scoped_row(job, inventory(tool, home, args.timeout, env))
+            if job in duplicates and any(
+                job.target in declarations(home, level, job.cwd)
+                for level in ("project", "local")
+            ):
+                raise ValueError(
+                    "now requested by project settings; registration retained"
+                )
+            if row and not unlisted(job, row, home, args.timeout, env):
+                raise ValueError(
+                    f"listed again in marketplace {market}; registration retained"
+                )
+            if row:
+                data = run(cleanup, args.timeout, env)
+                if (
+                    not isinstance(data, dict)
+                    or data.get("pluginId") != job.target
+                    or data.get("scope") != job.scope
+                    or data.get("outcome") != "ok"
+                ):
+                    raise ValueError("CLI did not confirm scoped uninstall")
+                current = inventory(tool, home, args.timeout, env)
+                if scoped_row(job, current):
+                    raise ValueError("registration still present after uninstall")
+                baseline[job.target] = [
+                    item
+                    for item in baseline[job.target]
+                    if scope_key(item) != scope_key(row)
+                ]
+                record(
+                    results,
+                    cleanup,
+                    "unregistered",
+                    f"removed; no longer listed in marketplace {market}",
+                )
+        except DATA_ERRORS as error:
+            blocked.add(job.target)
+            record(results, cleanup, "failed", str(error))
     try:
         current = inventory(tool, home, args.timeout, env)
         check_registrations(tool, baseline, current)
@@ -1317,11 +1472,21 @@ def main() -> int:
             record(results, Job("inventory", tool, str(home)), "failed", str(error))
 
     if args.dry_run:
-        for markets, updates, _, stale, inherited in plans.values():
+        for markets, updates, before, stale, inherited in plans.values():
             for job in [*markets, *updates]:
                 detail = shlex.join(job.command)
                 if job.tool == "claude" and job.stage == "update":
                     detail += "; repair missing cache with scoped install if needed, preserving enabled state"
+                    row = scoped_row(job, before)
+                    # An undiagnosed row needs a CLI query per plugin; leave it as planned.
+                    if (
+                        not args.no_prune
+                        and not args.skip_marketplaces
+                        and row.get("errorDetails")
+                        and unlisted(job, row, homes[job.tool], args.timeout, env)
+                    ):
+                        market = job.target.rsplit("@", 1)[1]
+                        detail = f"remove registration; no longer listed in marketplace {market}"
                 record(results, job, "planned", detail)
             if not args.no_prune:
                 for job, _ in stale:
