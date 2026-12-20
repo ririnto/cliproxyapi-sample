@@ -1,9 +1,9 @@
 #:schema https://developers.openai.com/codex/config-schema.json
 approval_policy = "never"
-model = "gpt-6.2-sol"
+model = "gpt-6.1-terra"
 model_catalog_json = "model_catalog.json"
 model_provider = "openai"
-model_reasoning_effort = "high"
+model_reasoning_effort = "medium"
 openai_base_url = "http://localhost:8317/v1"
 plan_mode_reasoning_effort = "xhigh"
 project_doc_fallback_filenames = ["CLAUDE.md", "GEMINI.md"]
