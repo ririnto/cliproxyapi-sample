@@ -121,9 +121,6 @@ enabled = false
 [plugins."codegraph-plugin@created-by-me-remote"]
 enabled = false
 
-[plugins."ddgs-plugin@created-by-me-remote"]
-enabled = false
-
 [plugins."grafana-core@created-by-me-remote"]
 enabled = false
 
