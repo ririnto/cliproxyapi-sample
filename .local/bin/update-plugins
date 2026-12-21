@@ -1,15 +1,10 @@
 #!/usr/bin/env -S PATH=${HOME}/.local/bin:${HOME}/.asdf/shims:${HOME}/.asdf/bin:${HOME}/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH} python3
-"""Refresh configured Claude Code and Codex plugins and prune unused caches.
+"""Update Claude Code and Codex plugins and remove unused caches.
 
-Requires Python 3.9+ and the relevant CLIs. Uses only the standard library.
-Both inventories come from the native JSON CLIs. Disabled Codex plugins are skipped.
-User installations take precedence over duplicate Claude project/local records.
-Missing-project registry entries are removed by atomic replacement without backups.
-Plugins a marketplace no longer lists are uninstalled; their caches are pruned as unused.
-The shebang adds common user, asdf, Cargo, Homebrew, and system executable paths.
-Marketplace and plugin commands run concurrently, with same-plugin scopes serialized.
-Reconcile lost updates serially and verify the final inventory before pruning.
---no-prune skips this script's cleanup; native CLIs may still remove old caches.
+Use --dry-run to preview changes. The updater skips disabled Codex plugins
+and prefers user installations over duplicate Claude project registrations.
+By default, it removes registrations for missing projects and uninstalls
+plugins that refreshed marketplaces no longer list.
 """
 
 from __future__ import annotations
@@ -59,7 +54,7 @@ class Job:
         location = f" [{self.scope}]" if self.scope else ""
         if self.scope in {"project", "local"}:
             location = f" [{self.scope}: {self.cwd}]"
-        return f"{self.tool} {self.target}{location}"
+        return f"{self.target}{location}"
 
 
 def emit(message: str) -> None:
@@ -91,11 +86,16 @@ def record(
         }
     )
     if not quiet:
-        prefix = ""
-        if progress is not None:
-            done, total = progress
-            prefix = f"[{done}/{total} {done / total:.0%}] "
-        emit(f"{prefix}[{status.upper()}] {job.stage} {job.label}: {detail}")
+        position = f" {progress[0]}/{progress[1]}" if progress else ""
+        source = f"[{job.tool.title()}{position}]"
+        if status == "info":
+            emit(f"{source} {detail}")
+        else:
+            outcome = {"verified": "checked", "native-removed": "removed by CLI"}.get(
+                status, status
+            )
+            label = job.label if status in {"completed", "ok"} else f"{job.label} ({outcome})"
+            emit(f"{source} {label}: {detail}")
 
 
 def read_json(path: Path, *, optional: bool = False) -> dict:
@@ -155,7 +155,7 @@ def run(job: Job, timeout: int, env: dict[str, str]) -> dict | list:
     logging.debug(
         "%s %s: exit %d in %.1fs",
         job.stage,
-        job.label,
+        f"{job.tool} {job.label}",
         process.returncode,
         time.monotonic() - started,
     )
@@ -194,6 +194,27 @@ def run(job: Job, timeout: int, env: dict[str, str]) -> dict | list:
             raise Unlisted(message)
         raise ValueError(message)
     return data
+
+
+def list_marketplaces(
+    tool: str, home: Path, timeout: int, env: dict[str, str]
+) -> dict[str, dict]:
+    job = Job(
+        "inventory", tool, "marketplaces", ("marketplace", "list", "--json"), cwd=home
+    )
+    data = run(job, timeout, env)
+    if tool == "codex":
+        if not isinstance(data, dict) or not isinstance(data.get("marketplaces"), list):
+            raise TypeError("expected a marketplaces array from codex plugin marketplace list --json")
+        rows = data["marketplaces"]
+    else:
+        if not isinstance(data, list):
+            raise TypeError("expected an array from claude plugin marketplace list --json")
+        rows = data
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+            raise TypeError(f"missing marketplace name in {shlex.join(job.command)}")
+    return {row["name"]: row for row in rows}
 
 
 def inventory(tool: str, home: Path, timeout: int, env: dict[str, str]) -> dict:
@@ -339,7 +360,7 @@ def plan_claude(home: Path, before: dict, allowed: set[str], results: list[dict]
                                 results,
                                 job,
                                 "skipped",
-                                "updated at user scope; explicit or independent project installation retained",
+                                "kept the separate project installation because updates run at user scope",
                                 quiet=True,
                             )
                     else:
@@ -357,7 +378,7 @@ def plan_claude(home: Path, before: dict, allowed: set[str], results: list[dict]
                                 results,
                                 job,
                                 "failed",
-                                "multiple projects at this scope; CLI cannot reliably target this registration",
+                                "the CLI cannot distinguish between projects at this scope",
                             )
                         elif job not in updates:
                             updates.append(job)
@@ -386,7 +407,7 @@ def remove_stale(home: Path, stale: list, results: list[dict]) -> None:
             or data.get("version") != 2
             or not isinstance(data.get("plugins"), dict)
         ):
-            raise ValueError("unsupported Claude registry format; no entries removed")
+            raise ValueError("left all entries in place because the Claude registry format is unsupported")
         removed = []
         for target, expected in stale:
             if not missing_project(target.cwd):
@@ -420,7 +441,7 @@ def remove_stale(home: Path, stale: list, results: list[dict]) -> None:
                 os.fsync(stream.fileno())
             if registry.resolve() != registry or registry.read_bytes() != original:
                 raise ValueError(
-                    "registry changed during cleanup; original left in place"
+                    "the registry changed during cleanup. No changes were written"
                 )
             temporary.replace(registry)
         finally:
@@ -437,13 +458,13 @@ def remove_stale(home: Path, stale: list, results: list[dict]) -> None:
                     cwd=target.cwd,
                 ),
                 "unregistered",
-                "removed missing-project registration",
+                "removed the registration for the missing project",
             )
     except DATA_ERRORS as error:
         record(results, job, "failed", str(error))
 
 
-def verify(job: Job, data: dict, installed: dict) -> Path:
+def check_installation(job: Job, data: dict, installed: dict) -> Path:
     if data.get("pluginId") != job.target:
         raise ValueError("CLI returned a different plugin")
     if job.tool == "claude":
@@ -466,7 +487,7 @@ def verify(job: Job, data: dict, installed: dict) -> Path:
             row.get("installedPath")
             and Path(row["installedPath"]).resolve() != Path(path).resolve()
         ):
-            raise ValueError("Codex installation path changed during verification")
+            raise ValueError("Codex installation path changed during the check")
     if not row or row["version"] != version:
         raise ValueError(
             f"expected installed version {version}, found {row.get('version')}"
@@ -572,7 +593,7 @@ def repair_claude(job: Job, home: Path, timeout: int, env: dict[str, str]) -> di
     enabled = declarations(home, job.scope, job.cwd).get(job.target)
     if not isinstance(enabled, bool):
         raise TypeError(
-            "missing cache; cannot repair without an explicit scope enabled state"
+            "cannot restore the cache without knowing whether this scope is enabled"
         )
     install = Job(
         "repair",
@@ -609,7 +630,7 @@ def repair_claude(job: Job, home: Path, timeout: int, env: dict[str, str]) -> di
                     raise ValueError("disabled state was not restored")
             except DATA_ERRORS as error:
                 raise ValueError(
-                    f"could not preserve disabled state: {error}; install: {failure or 'completed'}"
+                    f"could not keep the plugin disabled: {error} (install: {failure or 'completed'})"
                 ) from error
     if failure is not None:
         raise ValueError(failure)
@@ -618,7 +639,7 @@ def repair_claude(job: Job, home: Path, timeout: int, env: dict[str, str]) -> di
     installed = inventory("claude", home, timeout, env)
     row = scoped_row(job, installed)
     data = {**data, "newVersion": row.get("version")}
-    verify(job, data, installed)
+    check_installation(job, data, installed)
     return data
 
 
@@ -628,9 +649,8 @@ def parallel_jobs(jobs: list[Job], pool: ThreadPoolExecutor, action, args, env):
     tool, stage = jobs[0].tool, jobs[0].stage
     total = len(jobs)
     done = 0
-    emit(
-        f"[{tool} {stage} 0/{total} 0%] Starting (up to {args.jobs} concurrent jobs)"
-    )
+    action_name = "Refreshing marketplaces" if stage == "marketplace" else "Updating plugins"
+    emit(f"[{tool.title()}] {action_name}")
     groups = defaultdict(list)
     for job in jobs:
         groups[job.target].append(job)
@@ -642,10 +662,7 @@ def parallel_jobs(jobs: list[Job], pool: ThreadPoolExecutor, action, args, env):
         while pending:
             finished, _ = wait(pending, timeout=10, return_when=FIRST_COMPLETED)
             if not finished:
-                emit(
-                    f"[{tool} {stage} {done}/{total} {done / total:.0%}] "
-                    f"Waiting for {len(pending)} unfinished jobs"
-                )
+                emit(f"[{tool.title()} {done}/{total}] Still running: {len(pending)}")
             for future in finished:
                 job = pending.pop(future)
                 done += 1
@@ -684,19 +701,9 @@ def unlisted(
             for detail in row["errorDetails"]
         )
     try:
-        listing = run(
-            Job(
-                "inventory",
-                "claude",
-                "marketplaces",
-                ("marketplace", "list", "--json"),
-                cwd=home,
-            ),
-            timeout,
-            env,
-        )
+        listing = list_marketplaces("claude", home, timeout, env)
         manifest = (
-            Path({item["name"]: item["installLocation"] for item in listing}[market])
+            Path(listing[market]["installLocation"])
             / ".claude-plugin"
             / "marketplace.json"
         )
@@ -747,7 +754,7 @@ def apply_update(
             if unlisted(job, row, home, args.timeout, env):
                 raise Unlisted("cache is missing for an unlisted plugin")
             if not repair:
-                raise ValueError("missing cache; deferred to serial repair")
+                raise ValueError("cache missing. Retrying the installation separately")
             return {**repair_claude(job, home, args.timeout, env), "repaired": True}
     try:
         data = run(job, args.timeout, env)
@@ -822,27 +829,13 @@ def update_tool(
     for job in market_retries:
         try:
             pool.submit(refresh_market, job, args, env).result()
-            record(results, job, "ok", "refreshed on serial retry")
+            record(results, job, "ok", "refreshed on retry")
         except DATA_ERRORS as retry_error:
             bad_markets.add(job.target)
             record(results, job, "failed", str(retry_error))
     if markets:
         try:
-            listing = run(
-                Job(
-                    "inventory",
-                    tool,
-                    "marketplaces",
-                    ("marketplace", "list", "--json"),
-                    cwd=home,
-                ),
-                args.timeout,
-                env,
-            )
-            listed = {
-                row["name"]
-                for row in (listing if tool == "claude" else listing["marketplaces"])
-            }
+            listed = list_marketplaces(tool, home, args.timeout, env)
             for job in markets:
                 if job.target not in listed and job.target not in bad_markets:
                     bad_markets.add(job.target)
@@ -887,7 +880,7 @@ def update_tool(
             data = future.result()
             if data is None:
                 blocked.add(job.target)
-                record(results, job, "skipped", "disabled plugin", progress=progress)
+                record(results, job, "skipped", "plugin is disabled", progress=progress)
             else:
                 attempts[job] = (data, None)
                 version = data.get("newVersion", data.get("version"))
@@ -895,7 +888,9 @@ def update_tool(
                     results,
                     job,
                     "completed",
-                    f"{version or 'CLI completed'}; awaiting verification",
+                    f"version {version} (check pending)"
+                    if version
+                    else "installation check pending",
                     progress=progress,
                 )
         except Unlisted:
@@ -907,7 +902,7 @@ def update_tool(
                 removal.append(job)
             detail = f"no longer listed in marketplace {market}"
             if args.skip_marketplaces:
-                detail += "; refresh marketplaces to remove it"
+                detail += ". Refresh marketplaces before removing this plugin"
             record(results, job, "skipped", detail, progress=progress)
         except DATA_ERRORS as error:
             attempts[job] = (None, str(error))
@@ -916,7 +911,7 @@ def update_tool(
     # No writer for this tool is running now. A successful command is not proof
     # that its version survived another command's registry write.
     if attempts:
-        emit(f"[{tool} verification] Checking {len(attempts)} plugin updates")
+        emit(f"[{tool.title()}] Checking installed versions and paths")
         try:
             current = inventory(tool, home, args.timeout, env)
         except DATA_ERRORS as error:
@@ -927,20 +922,20 @@ def update_tool(
         for job, (data, error) in attempts.items():
             if error is None:
                 try:
-                    verify(job, data, current)
+                    check_installation(job, data, current)
                     reported[job] = data
                 except DATA_ERRORS as mismatch:
                     error = str(mismatch)
             if error is not None:
-                emit(f"[RETRY] {job.label}: {error}")
+                emit(f"[{tool.title()}] Retrying {job.label}: {error}")
                 try:
                     data = pool.submit(apply_update, job, args, env, repair=True).result()
                     if data is None:
                         blocked.add(job.target)
-                        record(results, job, "skipped", "disabled plugin")
+                        record(results, job, "skipped", "plugin is disabled")
                     else:
                         current = inventory(tool, home, args.timeout, env)
-                        verify(job, data, current)
+                        check_installation(job, data, current)
                         reported[job] = data
                         if data.get("repaired"):
                             record(
@@ -954,10 +949,12 @@ def update_tool(
                                     job.cwd,
                                 ),
                                 "repaired",
-                                "missing cache restored; enabled state preserved",
+                                "restored the cache without changing the enabled setting",
                             )
                         else:
-                            record(results, job, "completed", "serial retry verified")
+                            record(
+                                results, job, "completed", "installation check passed on retry"
+                            )
                 except Unlisted:
                     market = job.target.rsplit("@", 1)[1]
                     if args.no_prune or args.skip_marketplaces:
@@ -966,7 +963,7 @@ def update_tool(
                         removal.append(job)
                     detail = f"no longer listed in marketplace {market}"
                     if args.skip_marketplaces:
-                        detail += "; refresh marketplaces to remove it"
+                        detail += ". Refresh marketplaces before removing this plugin"
                     record(results, job, "skipped", detail)
                 except DATA_ERRORS as retry_error:
                     blocked.add(job.target)
@@ -979,15 +976,14 @@ def update_tool(
             current = inventory(tool, home, args.timeout, env)
             check_registrations(tool, baseline, current)
             for job, data in reported.items():
-                verify(job, data, current)
+                check_installation(job, data, current)
         except DATA_ERRORS as error:
             record(
                 results, Job("verification", tool, "installed"), "failed", str(error)
             )
             return results
 
-    # Inherited records share user-managed content. Uninstall only a still
-    # undeclared, unchanged duplicate, after its user update has been verified.
+    # Inherited registrations share the user installation.
     targets = {job.target for job in removal}
     if tool == "claude" and not args.no_prune:
         for original, expected in inherited:
@@ -1021,13 +1017,13 @@ def update_tool(
                     results,
                     cleanup,
                     "skipped",
-                    "user update not verified; inherited registration retained",
+                    "kept the inherited registration because the user update did not pass the check",
                     quiet=True,
                 )
             else:
                 try:
                     current = inventory(tool, home, args.timeout, env)
-                    verify(user_job, reported[user_job], current)
+                    check_installation(user_job, reported[user_job], current)
                     row = scoped_row(original, current)
                     if (
                         not row
@@ -1039,7 +1035,7 @@ def update_tool(
                             for level in ("project", "local")
                         )
                     ):
-                        raise ValueError("scope ownership changed; registration retained")
+                        raise ValueError("kept the registration because its scope changed")
                     data = run(cleanup, args.timeout, env)
                     if (
                         not isinstance(data, dict)
@@ -1053,7 +1049,7 @@ def update_tool(
                         raise ValueError(
                             "inherited registration still present after uninstall"
                         )
-                    verify(user_job, reported[user_job], current)
+                    check_installation(user_job, reported[user_job], current)
                     baseline[original.target] = [
                         row
                         for row in baseline[original.target]
@@ -1063,7 +1059,7 @@ def update_tool(
                         results,
                         cleanup,
                         "unregistered",
-                        "removed inherited registration; user installation and data retained",
+                        "removed the inherited registration but kept the user installation and data",
                     )
                 except DATA_ERRORS as error:
                     blocked.add(original.target)
@@ -1099,11 +1095,11 @@ def update_tool(
                 for level in ("project", "local")
             ):
                 raise ValueError(
-                    "now requested by project settings; registration retained"
+                    "kept the registration because the project now requests this plugin"
                 )
             if row and not unlisted(job, row, home, args.timeout, env):
                 raise ValueError(
-                    f"listed again in marketplace {market}; registration retained"
+                    f"kept the registration because {market} lists this plugin again"
                 )
             if row:
                 data = run(cleanup, args.timeout, env)
@@ -1126,7 +1122,7 @@ def update_tool(
                     results,
                     cleanup,
                     "unregistered",
-                    f"removed; no longer listed in marketplace {market}",
+                    f"removed the registration because {market} no longer lists this plugin",
                 )
         except DATA_ERRORS as error:
             blocked.add(job.target)
@@ -1138,7 +1134,7 @@ def update_tool(
         verified = defaultdict(set)
         for job, data in reported.items():
             try:
-                path = verify(job, data, installed)
+                path = check_installation(job, data, installed)
                 verified[job.target].add(path)
                 record(
                     results,
@@ -1160,10 +1156,9 @@ def update_tool(
             record(results, job, "failed", f"final inventory: {error}")
         return results
 
-    emit(
-        f"[{tool} verification] "
-        f"{sum(row['status'] == 'verified' for row in results)}/{len(updates)} update targets verified"
-    )
+    if updates:
+        passed = sum(row["status"] == "verified" for row in results)
+        emit(f"[{tool.title()}] Installation checks passed: {passed}/{len(updates)}")
     if not args.no_prune:
         # A plugin with no remaining registrations can have only retired caches.
         if tool == "claude":
@@ -1223,26 +1218,28 @@ def main() -> int:
         "--workers",
         type=positive_int,
         default=6,
-        help="maximum concurrent marketplace or plugin jobs across both tools (default: 6)",
+        help="run up to this many jobs across both tools at once (default: 6)",
     )
     parser.add_argument(
         "--timeout",
         type=positive_int,
         default=300,
-        help="seconds per CLI command (default: 300)",
+        help="stop each command after this many seconds (default: 300)",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="inspect configuration and show targets without updating or pruning",
+        help="show planned changes without updating plugins or deleting files",
     )
     parser.add_argument(
-        "--skip-marketplaces", action="store_true", help="skip marketplace refresh"
+        "--skip-marketplaces",
+        action="store_true",
+        help="use the current marketplace listings without refreshing them",
     )
     parser.add_argument(
         "--no-prune",
         action="store_true",
-        help="skip registry/cache cleanup (native CLIs may still prune)",
+        help="keep registrations and caches (the CLIs may still clear caches)",
     )
     parser.add_argument(
         "--report",
@@ -1252,7 +1249,7 @@ def main() -> int:
     parser.add_argument(
         "--debug",
         action="store_true",
-        help="show native commands, timing, and verified paths",
+        help="show commands, run times and installation paths",
     )
     args = parser.parse_args()
     logging.basicConfig(
@@ -1290,10 +1287,10 @@ def main() -> int:
                     results,
                     Job("inventory", tool, str(home)),
                     "skipped",
-                    "no configuration",
+                    "no configuration found",
                 )
             else:
-                emit(f"[{tool} inventory] Discovering marketplaces and installed plugins")
+                emit(f"[{tool.title()}] Reading marketplaces and installed plugins")
                 executable = shutil.which(tool, path=env.get("PATH"))
                 if not executable:
                     raise ValueError(f"{tool} is not on PATH")
@@ -1312,69 +1309,36 @@ def main() -> int:
                     results,
                     Job("environment", tool, str(home)),
                     "info",
-                    f"{version}; {executable}",
+                    f"CLI: {version} ({executable})",
                 )
+                marketplace_rows = list_marketplaces(tool, home, args.timeout, env)
                 if tool == "claude":
                     configured_sources = read_json(
                         home / "settings.json", optional=True
                     ).get("extraKnownMarketplaces", {})
                     if not isinstance(configured_sources, dict):
                         raise TypeError("extraKnownMarketplaces must be an object")
-                    data = run(
-                        Job(
-                            "inventory",
-                            tool,
-                            "marketplaces",
-                            ("marketplace", "list", "--json"),
-                            cwd=home,
-                        ),
-                        args.timeout,
-                        env,
-                    )
-                    if not isinstance(data, list):
-                        raise TypeError(
-                            "expected an array from claude plugin marketplace list --json"
-                        )
-                    listed = {row["name"] for row in data}
                     sources = {
                         name: source
                         for name, source in configured_sources.items()
-                        if name in listed
+                        if name in marketplace_rows
                     }
-                    for name in sorted(configured_sources.keys() - listed):
+                    for name in sorted(configured_sources.keys() - marketplace_rows.keys()):
                         record(
                             results,
                             Job("inventory", tool, name),
                             "failed",
-                            "configured marketplace is absent from CLI inventory",
+                            "the CLI did not list this configured marketplace",
                         )
-                elif (home / "config.toml").exists():
-                    listing = Job(
-                        "inventory",
-                        tool,
-                        "marketplaces",
-                        ("marketplace", "list", "--json"),
-                        cwd=home,
-                    )
-                    try:
-                        data = run(listing, args.timeout, env)
-                    except ValueError as error:
-                        raise ValueError(
-                            f"cannot enumerate marketplace names via CLI; "
-                            f"no bulk upgrade attempted: {error}"
-                        ) from error
+                else:
                     sources = {
-                        row["name"]: {
+                        name: {
                             "source_type": (row.get("marketplaceSource") or {}).get(
                                 "sourceType"
                             )
                         }
-                        for row in data["marketplaces"]
+                        for name, row in marketplace_rows.items()
                     }
-                else:
-                    sources = {}
-                if not isinstance(sources, dict):
-                    raise TypeError("configured marketplaces must be an object")
                 allowed = set()
                 markets = []
                 updates = []
@@ -1431,10 +1395,8 @@ def main() -> int:
                                         cwd=home,
                                     )
                                 )
-                print(
-                    f"{tool} marketplaces: {', '.join(sorted(allowed)) or '(none)'}",
-                    flush=True,
-                )
+                names = ", ".join(sorted(allowed)) or "none"
+                emit(f"[{tool.title()}] Marketplaces: {names}")
                 stale, inherited = [], []
                 if tool == "claude":
                     updates, stale, inherited = plan_claude(home, before, allowed, results)
@@ -1451,7 +1413,7 @@ def main() -> int:
                             "update", tool, plugin, ("add", plugin, "--json"), cwd=home
                         )
                         if installation.get("enabled") is False:
-                            record(results, job, "skipped", "disabled plugin")
+                            record(results, job, "skipped", "plugin is disabled")
                         elif installation.get("enabled") is True:
                             updates.append(job)
                         else:
@@ -1465,7 +1427,7 @@ def main() -> int:
                     results,
                     Job("inventory", tool, "installed"),
                     "info",
-                    f"CLI listed {len(before)} plugins / {count} installations; {len(updates)} update targets",
+                    f"Plugins: {len(before)}, installations: {count}, update targets: {len(updates)}",
                 )
                 plans[tool] = (markets, updates, before, stale, inherited)
         except (*DATA_ERRORS, subprocess.SubprocessError) as error:
@@ -1476,7 +1438,7 @@ def main() -> int:
             for job in [*markets, *updates]:
                 detail = shlex.join(job.command)
                 if job.tool == "claude" and job.stage == "update":
-                    detail += "; repair missing cache with scoped install if needed, preserving enabled state"
+                    detail += " (restore the cache if missing)"
                     row = scoped_row(job, before)
                     # An undiagnosed row needs a CLI query per plugin; leave it as planned.
                     if (
@@ -1486,7 +1448,7 @@ def main() -> int:
                         and unlisted(job, row, homes[job.tool], args.timeout, env)
                     ):
                         market = job.target.rsplit("@", 1)[1]
-                        detail = f"remove registration; no longer listed in marketplace {market}"
+                        detail = f"remove the registration if {market} no longer lists this plugin after refresh"
                 record(results, job, "planned", detail)
             if not args.no_prune:
                 for job, _ in stale:
@@ -1500,7 +1462,7 @@ def main() -> int:
                             cwd=job.cwd,
                         ),
                         "planned",
-                        "remove exact missing-project registration",
+                        "remove the registration for the missing project",
                     )
                 for job, _ in inherited:
                     record(
@@ -1513,7 +1475,7 @@ def main() -> int:
                             cwd=job.cwd,
                         ),
                         "planned",
-                        "remove inherited registration after verified user update",
+                        "remove the inherited registration if the user update passes the check",
                     )
     else:
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
@@ -1531,31 +1493,33 @@ def main() -> int:
     verified = sum(result["status"] == "verified" for result in results)
     removed = [result["path"] for result in results if result["status"] == "removed"]
     skipped = sum(result["status"] == "skipped" for result in results)
-    print("\nPLAN SUMMARY" if args.dry_run else "\nSUMMARY")
-    print(
-        f"{'Tool':<8} {'Plugins':>8} {'Targets':>8} {'Verified':>8} {'Skipped':>8} {'Failed':>8}"
-    )
+    print("\nDry run (no changes made)" if args.dry_run else "\nUpdate summary")
+    checks = "" if args.dry_run else f" {'Passed':>8}"
+    print(f"{'Tool':<8} {'Plugins':>8} {'Targets':>8}{checks} {'Skipped':>8} {'Failed':>8}")
     for tool in homes:
         records = [result for result in results if result["tool"] == tool]
-        targets = len(plans[tool][1]) if tool in plans else 0
+        updates = plans[tool][1] if tool in plans else []
+        passed = sum(row["status"] == "verified" for row in records)
+        checks = "" if args.dry_run else f" {passed:>8}"
         print(
-            f"{tool:<8} {len({job.target for job in plans[tool][1]}) if tool in plans else 0:>8} {targets:>8} "
-            f"{sum(row['status'] == 'verified' for row in records):>8} "
+            f"{tool.title():<8} {len({job.target for job in updates}):>8} {len(updates):>8}{checks} "
             f"{sum(row['status'] == 'skipped' for row in records):>8} "
             f"{sum(row['status'] == 'failed' for row in records):>8}"
         )
-    print(
-        f"\nCleanup: {sum(row['status'] == 'unregistered' for row in results)} registrations removed; {len(removed)} cache directories pruned."
-    )
-    print(
-        f"Native CLI: {sum(row['status'] == 'native-removed' for row in results)} cache directories disappeared during native operations."
-    )
+    unregistered = sum(row["status"] == "unregistered" for row in results)
+    native = sum(row["status"] == "native-removed" for row in results)
+    if unregistered:
+        print(f"Registrations removed: {unregistered}")
+    if removed:
+        print(f"Cache directories removed: {len(removed)}")
+    if native:
+        print(f"Cache directories removed by the CLIs: {native}")
     if failures:
-        print("\nFAILURES")
+        print("\nFailed tasks")
         for result in failures:
             location = f" (cwd: {result['cwd']})" if result["cwd"] else ""
             print(
-                f"- {result['stage']} {result['tool']} {result['target']}{location}: {result['detail']}"
+                f"- {result['tool'].title()} {result['target']}{location}: {result['detail']}"
             )
     if args.report:
         try:
@@ -1584,9 +1548,9 @@ def main() -> int:
                 encoding="utf-8",
             )
         except OSError as error:
-            print(f"FAIL report {args.report}: {error}")
+            print(f"Could not write the report to {args.report}: {error}")
             return 1
-        print(f"\nReport: {args.report}")
+        print(f"\nReport saved to {args.report}")
     return int(bool(failures))
 
 

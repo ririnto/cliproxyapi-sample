@@ -94,7 +94,7 @@ const readLevels = (value: unknown) => {
   return levels;
 };
 
-const validateCapabilities = (model: Record<string, unknown>) => {
+const checkCapabilities = (model: Record<string, unknown>) => {
   if (model.input_modalities !== undefined) {
     const inputs = uniqueList(model.input_modalities, "input_modalities");
     if (
@@ -127,7 +127,7 @@ const validateCapabilities = (model: Record<string, unknown>) => {
   }
 };
 
-const validateMetadata = (model: Record<string, unknown>) => {
+const checkMetadata = (model: Record<string, unknown>) => {
   for (const key of ["display_name", "description"]) {
     const value = model[key];
     if (value !== undefined && (typeof value !== "string" || !value.trim())) {
@@ -150,7 +150,7 @@ const validateMetadata = (model: Record<string, unknown>) => {
   ) {
     throw new TypeError("Invalid visibility");
   }
-  validateCapabilities(model);
+  checkCapabilities(model);
   if (model.default_reasoning_level !== undefined) {
     effortName(model.default_reasoning_level);
   }
@@ -180,7 +180,7 @@ const parseModels = (value: unknown): CatalogModel[] => {
       throw new TypeError("Invalid model entry");
     }
     const slug = identifier(model.slug, "model slug");
-    validateMetadata(model);
+    checkMetadata(model);
     return { ...model, slug };
   });
   if (new Set(models.map(({ slug }) => slug)).size !== models.length) {
@@ -259,7 +259,7 @@ const policyFields = new Set([
   "tool_mode"
 ]);
 
-const validatePolicy = (
+const checkPolicy = (
   config: Record<string, unknown>,
   overrides: CatalogModel[]
 ) => {
@@ -300,9 +300,9 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
       "Expected defaults with optional context_window and prefer_websockets"
     );
   }
-  validateMetadata(defaults);
+  checkMetadata(defaults);
   const overrides = parseModels(config);
-  validatePolicy(config, overrides);
+  checkPolicy(config, overrides);
   const bySlug = new Map(overrides.map((model) => [model.slug, model]));
   const upstream = parseModels(source);
   const [template] = upstream;

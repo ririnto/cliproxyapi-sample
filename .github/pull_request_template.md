@@ -3,7 +3,7 @@
 Replace these prompts with the observed problem, the change and its limits.
 Link the issue and use `Closes #number` only if this change resolves it.
 
-## Verification
+## Checks
 
 | Command | Exit status | Observed result |
 | --- | --- | --- |

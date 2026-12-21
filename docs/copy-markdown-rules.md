@@ -17,7 +17,7 @@ Use the Node.js version and `check:markdownlint-cli2` script in [package.json](.
 Install `markdownlint` and `markdownlint-cli2` with the destination's package manager.
 The sample keeps their versions in the [pnpm catalog](../pnpm-workspace.yaml).
 
-## Verify the migration
+## Check the migration
 
 Run `pnpm check:markdownlint-cli2` before and after adding a temporary Markdown file within the checked paths.
 Put a box-drawing character such as U+2514 in a code block and expect `docs/no-box-drawing`.

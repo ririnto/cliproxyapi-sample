@@ -153,10 +153,18 @@ class GitSyncTest(unittest.TestCase):
         self.assert_tip(self.clone, "origin/main", tip)
         self.assertEqual(local_file.read_text(), "unsaved local content\n")
 
+    def test_keeps_punctuation_in_repository_names(self):
+        self.git(self.root, "init", "local; files")
+
+        output = self.sync()
+
+        self.assertIn("./local; files: SKIPPED (no origin)", output)
+        self.assertIn("Sync summary", output)
+
     def test_reports_current_checkout_as_up_to_date(self):
         tip = self.git(self.clone, "rev-parse", "HEAD")
 
-        self.assertIn("./clone: UP-TO-DATE", self.sync())
+        self.assertEqual(self.sync().strip(), "./clone: UP-TO-DATE")
 
         self.assert_tip(self.clone, "HEAD", tip)
 

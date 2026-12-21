@@ -233,7 +233,7 @@ const parseJournal = (database: Buffer, journal: Buffer, deadline: number) => {
   return layout;
 };
 
-const verifiedRollback = (layout: JournalLayout, restored: Buffer) =>
+const checkRollback = (layout: JournalLayout, restored: Buffer) =>
   restored.length === layout.pageCount * layout.pageSize &&
   [...layout.pages].every(([index, page]) =>
     page.equals(
@@ -332,7 +332,7 @@ const committedWal = (wal: Buffer, pageSize: number, deadline: number) => {
 interface RecoveryPlan {
   companion: { suffix: "-journal" | "-wal"; bytes: Buffer } | null;
   frames: number | null;
-  verify: (restored: Buffer) => boolean;
+  check: (restored: Buffer) => boolean;
 }
 
 const recoveryPlan = (
@@ -349,7 +349,7 @@ const recoveryPlan = (
         : {
             companion: { suffix: "-wal", bytes: wal.bytes },
             frames: wal.frames,
-            verify: (restored) => restored.length === wal.size
+            check: (restored) => restored.length === wal.size
           };
   } else {
     const journal = parseJournal(database, companion, deadline);
@@ -359,7 +359,7 @@ const recoveryPlan = (
         : {
             companion: { suffix: "-journal", bytes: companion },
             frames: null,
-            verify: (restored) => verifiedRollback(journal, restored)
+            check: (restored) => checkRollback(journal, restored)
           };
   }
   return plan;
@@ -401,7 +401,7 @@ const captureRecovery = (file: string, deadline: number) => {
           ? {
               companion: null,
               frames: null,
-              verify: (restored) => database.bytes.equals(restored)
+              check: (restored) => database.bytes.equals(restored)
             }
           : recoveryPlan(database.bytes, companion.bytes, deadline);
       capture = plan === null ? null : { database, plan, unchanged };
@@ -454,7 +454,7 @@ export const recoverLockedUsage = <T>(
         if (
           restored !== null &&
           companionsAbsent(copy) &&
-          plan.verify(restored.bytes) &&
+          plan.check(restored.bytes) &&
           unchanged() &&
           performance.now() < deadline
         ) {
