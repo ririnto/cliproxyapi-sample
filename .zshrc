@@ -1,8 +1,8 @@
 # >>> local Freehand / Herdr >>>
 # Use the local status adapter only in interactive Herdr shells.
-if [ "${HERDR_ENV:-}" = 1 ] && [ -x "$HOME/.local/bin/freehand-herdr" ]; then
+if [ "${HERDR_ENV:-}" = 1 ] && [ -x "$HOME/.local/bin/freehand-cli" ]; then
   case $- in
-  *i*) alias freehand='"$HOME/.local/bin/freehand-herdr"' ;;
+  *i*) alias freehand='"$HOME/.local/bin/freehand-cli"' ;;
   esac
 fi
 # <<< local Freehand / Herdr <<<

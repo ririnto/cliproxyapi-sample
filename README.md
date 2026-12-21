@@ -243,21 +243,21 @@ freehand mcp list
 Context7을 사용하려면 Freehand를 실행하는 환경에 `CONTEXT7_API_KEY`를 설정한다.
 `freehand mcp tools <서버명>`으로 각 서버의 연결을 확인한다.
 
-### Herdr에서 Freehand 상태 표시
+### Herdr에서 FreeHand 상태 표시
 
-[어댑터](.local/bin/freehand-herdr)를 설치한 뒤 [셸 설정](.zshrc)의 `local Freehand / Herdr` 블록을 기존 `~/.zshrc`에 한 번만 병합한다.
-Herdr 셸의 `PATH`에서 처음 찾는 `python3`은 `python3 -I -c "import freehand"`를 실행할 수 있어야 한다.
-Freehand를 별도 가상환경에 설치했다면 해당 환경의 `bin` 디렉터리를 `PATH` 앞에 둔다.
+[freehand-cli](.local/bin/freehand-cli)는 Herdr에 FreeHand의 상태와 세션 재개 명령을 보내는 선택적 실행기다.
+원본 `freehand`가 `PATH`에 있어야 한다.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
-install -m 755 .local/bin/freehand-herdr "$HOME/.local/bin/freehand-herdr"
+install -m 755 .local/bin/freehand-cli "$HOME/.local/bin/freehand-cli"
+freehand-cli --version
 ```
 
-새 Herdr 대화형 셸에서 `alias freehand`로 적용 여부를 확인한다.
-어댑터는 Freehand 0.1.4와 0.1.5가 Herdr 터미널의 포그라운드에서 실행될 때 작업, 입력 대기, 유휴 상태를 표시한다.
-Herdr가 `freehand` 에이전트 유형을 지원하면 상태를 판별할 수 없는 구간에 미확인 상태도 표시한다.
-다른 Freehand 버전은 상태 보고 없이 실행한다.
+uv나 pipx로 설치했다면 실행기가 `freehand`의 가상환경을 찾는다.
+Herdr에서 `freehand-cli`를 실행하면 작업 중, 입력 대기, 유휴 상태가 표시된다.
+[셸 설정](.zshrc)을 적용하면 Herdr의 대화형 zsh에서만 `freehand`가 이 실행기를 사용한다.
+원본을 직접 실행하려면 `command freehand`를 사용한다.
 
 ## 사용자 지침과 Cursor 규칙 설치
 
