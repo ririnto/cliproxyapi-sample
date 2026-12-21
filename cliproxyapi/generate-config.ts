@@ -15,7 +15,7 @@ import {
 } from "yaml";
 
 const root = path.resolve(import.meta.dirname, "..");
-/** @param {string} url URL of the upstream source file. */
+/** @param {string} url - URL of the upstream source file. */
 const fetchSource = async (url: string) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!response.ok) {
@@ -52,7 +52,7 @@ const isNewer: (candidate: ModelVersion, current: ModelVersion) => boolean = (
   return false;
 };
 
-/** @param {CatalogModel[]} models Source model records. */
+/** @param {CatalogModel[]} models - Source model records. */
 const modelVersions = (models: CatalogModel[]) => {
   /** @type {Map<string, ModelVersion>} */
   const versions = new Map<string, ModelVersion>();
@@ -69,7 +69,7 @@ const modelVersions = (models: CatalogModel[]) => {
   return versions;
 };
 
-/** @param {CatalogModel[]} upstreamModels Official upstream model records. */
+/** @param {CatalogModel[]} upstreamModels - Official upstream model records. */
 const latestListedVersionsByLane = (upstreamModels: CatalogModel[]) => {
   const versions = modelVersions(upstreamModels);
   /** @type {Map<string, ModelVersion>} */
@@ -267,7 +267,7 @@ const resolveRouteContextWindows = (catalog: CatalogModel[]) => {
 };
 
 /**
- * @param {string} upstream Upstream configuration.
+ * @param {string} upstream - Upstream configuration.
  */
 const applyTemplate = (upstream: string) => {
   /** @type {unknown} */
@@ -315,8 +315,8 @@ const effortFields = {
 } as const;
 
 /**
- * @param {string} template Upstream sample.
- * @param {CatalogModel[]} catalog Official Codex models.
+ * @param {string} template - Upstream sample.
+ * @param {CatalogModel[]} catalog - Official Codex models.
  */
 const renderConfig = (template: string, catalog: CatalogModel[]) => {
   const latestListedByLane = latestListedVersionsByLane(catalog);

@@ -2,26 +2,26 @@ import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
 /**
- * @param {unknown} value Candidate JSON object.
+ * @param {unknown} value - Candidate JSON object.
  * @returns {value is Record<string, unknown>} Result.
  */
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
- * @param {unknown} value Value to read as a JSON object.
+ * @param {unknown} value - Value to read as a JSON object.
  */
 export const record = (value: unknown) => (isRecord(value) ? value : {});
 
 /**
- * @param {unknown} value Value to read as an array.
+ * @param {unknown} value - Value to read as an array.
  * @returns {unknown[]} Result.
  */
 export const list = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : [];
 
 /**
- * @param {unknown} value Candidate numeric value.
+ * @param {unknown} value - Candidate numeric value.
  * @returns {value is number} Whether the value is finite.
  */
 const isFiniteNumber = (value: unknown): value is number =>
@@ -32,12 +32,12 @@ const neutral = "#999999";
 const dim = "#84909C";
 
 /**
- * @param {unknown} value Candidate numeric value.
+ * @param {unknown} value - Candidate numeric value.
  */
 const finite = (value: unknown) => (isFiniteNumber(value) ? value : null);
 
 /**
- * @param {unknown} value Text from a status snapshot or addon.
+ * @param {unknown} value - Text from a status snapshot or addon.
  */
 export const display = (value: unknown) =>
   typeof value === "string"
@@ -47,7 +47,7 @@ export const display = (value: unknown) =>
     : "";
 
 /**
- * @param {number} value Count to display.
+ * @param {number} value - Count to display.
  */
 const count = (value: number) => {
   if (value >= 1_000_000) {
@@ -59,7 +59,7 @@ const count = (value: number) => {
 };
 
 /**
- * @param {number} value A provider's usage, read against the one beside it.
+ * @param {number} value - A provider's usage, read against the one beside it.
  */
 const preciseCount = (value: number) => {
   const [divisor, suffix] =
@@ -70,7 +70,7 @@ const preciseCount = (value: number) => {
 };
 
 /**
- * @param {number} minutes Duration in minutes.
+ * @param {number} minutes - Duration in minutes.
  */
 const duration = (minutes: number) => {
   const hours = Math.floor((minutes % 1440) / 60);
@@ -120,9 +120,9 @@ export interface ProviderUpdate {
 }
 
 /**
- * @param {string} value Text to display.
- * @param {string} color Foreground color.
- * @param {"bold" | "normal"} weight Text weight.
+ * @param {string} value - Text to display.
+ * @param {string} color - Foreground color.
+ * @param {"bold" | "normal"} weight - Text weight.
  * @returns {Span} Result.
  */
 const colored = (
@@ -136,8 +136,8 @@ const colored = (
 });
 
 /**
- * @param {string} value Allowance or context to display.
- * @param {number} percent Percentage of the total allowance remaining.
+ * @param {string} value - Allowance or context to display.
+ * @param {number} percent - Percentage of the total allowance remaining.
  * @returns {Span} Result.
  */
 const quota = (value: string, percent: number): Span => {
@@ -148,7 +148,7 @@ const quota = (value: string, percent: number): Span => {
 };
 
 /**
- * @param {Record<string, unknown>} metric Normalized provider metric.
+ * @param {Record<string, unknown>} metric - Normalized provider metric.
  */
 const allowance = (metric: Record<string, unknown>) => {
   if (metric.type === "credit") {
@@ -196,9 +196,9 @@ const allowance = (metric: Record<string, unknown>) => {
 };
 
 /**
- * @param {unknown} rawGroup Provider group received from a collector.
- * @param {string} name Configured provider name.
- * @param {number} showAbove Minimum percentage used.
+ * @param {unknown} rawGroup - Provider group received from a collector.
+ * @param {string} name - Configured provider name.
+ * @param {number} showAbove - Minimum percentage used.
  * @returns {ProviderRow[]} Result.
  */
 const renderGroup = (
@@ -284,7 +284,7 @@ export const renderProvider = (
 const graphemes = new Intl.Segmenter();
 
 /**
- * @param {Span[]} line Styled footer row.
+ * @param {Span[]} line - Styled footer row.
  */
 const preventSoftWrap = (line: Span[]) =>
   line.map((span) => {
@@ -302,7 +302,7 @@ const tokenCount = (value: unknown) =>
   isFiniteNumber(value) && value > 0 ? count(value) : "";
 
 /**
- * @param {unknown} rawUsage Thread context, tokens, and cost.
+ * @param {unknown} rawUsage - Thread context, tokens, and cost.
  */
 const usageItems = (rawUsage: unknown) => {
   const { context, total, cost } = record(rawUsage);
@@ -357,8 +357,8 @@ const usageItems = (rawUsage: unknown) => {
 };
 
 /**
- * @param {unknown} account Codex account snapshot.
- * @param {QuotaWindow[]} displayedWindows Provider windows already shown.
+ * @param {unknown} account - Codex account snapshot.
+ * @param {QuotaWindow[]} displayedWindows - Provider windows already shown.
  */
 const rateLimitItems = (account: unknown, displayedWindows: QuotaWindow[]) => {
   const now = Date.now() / 1000;
@@ -415,7 +415,7 @@ const rateLimitItems = (account: unknown, displayedWindows: QuotaWindow[]) => {
 };
 
 /**
- * @param {Span[]} row Provider line.
+ * @param {Span[]} row - Provider line.
  */
 const text = (span: Span) =>
   typeof span === "string" ? span : span.children[0];
@@ -432,9 +432,9 @@ const cells = (span: Span) => {
 };
 
 /**
- * @param {Span} span Text to pad.
- * @param {number} size Cells to fill.
- * @param {"start" | "end"} align The side the text starts from.
+ * @param {Span} span - Text to pad.
+ * @param {number} size - Cells to fill.
+ * @param {"start" | "end"} align - The side the text starts from.
  */
 const pad = (span: Span, size: number, align: "start" | "end") => {
   const value = text(span);
@@ -576,8 +576,8 @@ const maxNodes = 240;
 const maxProviderLines = 3;
 
 /**
- * @param {unknown} state Codex statusline snapshot.
- * @param {ProviderUpdate[]} providers Usage from installed addons.
+ * @param {unknown} state - Codex statusline snapshot.
+ * @param {ProviderUpdate[]} providers - Usage from installed addons.
  */
 export const renderFooter = (
   state: unknown,

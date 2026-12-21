@@ -84,7 +84,7 @@ const requestJson: UsageRuntime["requestJson"] = async (
 const usageRuntime = { withUsageCache: withCodexUsageCache, requestJson };
 
 /**
- * @param {unknown} rawProvider One entry from the Codex provider list.
+ * @param {unknown} rawProvider - One entry from the Codex provider list.
  */
 const collectProvider = async (rawProvider: unknown, index: number) => {
   const noUsage: ProviderUpdate = {
@@ -166,7 +166,7 @@ const collectAddons = async () => {
 };
 
 /**
- * @param {unknown} cwd Active thread working directory.
+ * @param {unknown} cwd - Active thread working directory.
  */
 const workspaceBranch = async (cwd: unknown) => {
   if (typeof cwd !== "string" || cwd.length === 0) {
@@ -290,8 +290,8 @@ const runServer = async () => {
     };
   };
   /**
-   * @param {string} method MCP request method.
-   * @param {unknown} rawParams MCP request parameters.
+   * @param {string} method - MCP request method.
+   * @param {unknown} rawParams - MCP request parameters.
    */
   const respond = async (
     method: string,

@@ -23,7 +23,7 @@ const WINDOWS = [
 ];
 
 /**
- * @param {unknown} value Value to validate.
+ * @param {unknown} value - Value to validate.
  * @returns {value is import("./types.ts").JsonRecord} Record check.
  */
 const isRecord = (value: unknown): value is import("./types.ts").JsonRecord =>
@@ -365,8 +365,8 @@ const fetchSnapshot = async (
 };
 
 /**
- * @param {import("./types.ts").UsageOptions} options Lookup options.
- * @param {Pick<import("./types.ts").UsageRuntime, "withUsageCache">} runtime Host-provided usage helpers.
+ * @param {import("./types.ts").UsageOptions} options - Lookup options.
+ * @param {Pick<import("./types.ts").UsageRuntime, "withUsageCache">} runtime - Host-provided usage helpers.
  */
 export const fetchUsage = async (
   options: import("./types.ts").UsageOptions,

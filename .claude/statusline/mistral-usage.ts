@@ -12,21 +12,21 @@ import type {
 const BUDGET_URL = "https://api.mistral.ai/v1/billing/budget";
 
 /**
- * @param {unknown} value Value to validate.
+ * @param {unknown} value - Value to validate.
  * @returns {value is JsonRecord} Whether the value has the required shape.
  */
 const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * @param {unknown} value Value to validate.
+ * @param {unknown} value - Value to validate.
  * @returns {value is number} Whether the value has the required shape.
  */
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
 /**
- * @param {unknown} value Current timestamp or Date.
+ * @param {unknown} value - Current timestamp or Date.
  */
 const nowValue = (value: unknown) => {
   if (value instanceof Date) {
@@ -36,10 +36,10 @@ const nowValue = (value: unknown) => {
 };
 
 /**
- * @param {string} url Input value.
- * @param {Record<string, string>} headers Input value.
- * @param {Fetch} fetchFunction Input value.
- * @param {(() => void) | undefined} onUsageError Input value.
+ * @param {string} url - Input value.
+ * @param {Record<string, string>} headers - Input value.
+ * @param {Fetch} fetchFunction - Input value.
+ * @param {(() => void) | undefined} onUsageError - Input value.
  * @returns {Promise<JsonRecord | null>} Validated record.
  */
 const requestJson = async (
@@ -96,9 +96,9 @@ const requestJson = async (
 };
 
 /**
- * @param {string} label Budget label.
- * @param {unknown} budget Untrusted provider budget.
- * @param {number} now Current timestamp.
+ * @param {string} label - Budget label.
+ * @param {unknown} budget - Untrusted provider budget.
+ * @param {number} now - Current timestamp.
  * @returns {Metric | undefined} Normalized budget.
  */
 const budgetMetric = (
@@ -125,7 +125,7 @@ const budgetMetric = (
 
 /**
  * Fetch and normalize the Mistral API and Vibe budgets.
- * @param {UsageOptions} [options] Input value.
+ * @param {UsageOptions} [options] - Input value.
  * @returns {Promise<Snapshot | undefined>} Result.
  */
 const fetchUsageUncached = async (
@@ -156,8 +156,8 @@ const fetchUsageUncached = async (
 };
 
 /**
- * @param {UsageOptions} options Lookup options.
- * @param {Pick<UsageRuntime, "withUsageCache">} runtime Host-provided usage helpers.
+ * @param {UsageOptions} options - Lookup options.
+ * @param {Pick<UsageRuntime, "withUsageCache">} runtime - Host-provided usage helpers.
  * @returns {Promise<Snapshot | null | undefined> | undefined} Usage when a credential is available.
  */
 export const fetchUsage = (

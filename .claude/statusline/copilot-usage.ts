@@ -7,14 +7,14 @@ const GITHUB_COM = "https://github.com";
 const COPILOT_API = "https://api.github.com";
 
 /**
- * @param {unknown} value Value to validate.
+ * @param {unknown} value - Value to validate.
  * @returns {value is import("./types.ts").JsonRecord} Record check.
  */
 const isRecord = (value: unknown): value is import("./types.ts").JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * @param {unknown} value Value to validate.
+ * @param {unknown} value - Value to validate.
  * @returns {value is number} Finite check.
  */
 const isFiniteNumber = (value: unknown): value is number =>
@@ -465,7 +465,7 @@ const quotaMetrics = (
 /**
  * @param {{host:string,scheme:string,token:string}[]} candidates - Ordered credentials.
  * @param {import("./types.ts").UsageOptions} options - Lookup options.
- * @param {import("./types.ts").UsageRuntime["requestJson"]} requestJson Host HTTP transport.
+ * @param {import("./types.ts").UsageRuntime["requestJson"]} requestJson - Host HTTP transport.
  * @param {number} [index] - Candidate index.
  * @returns {Promise<import("./types.ts").Snapshot|undefined|null>} Available usage.
  */
@@ -512,8 +512,8 @@ const fetchCandidate = async (
 };
 
 /**
- * @param {import("./types.ts").UsageOptions} options Lookup options.
- * @param {import("./types.ts").UsageRuntime} runtime Host-provided usage helpers.
+ * @param {import("./types.ts").UsageOptions} options - Lookup options.
+ * @param {import("./types.ts").UsageRuntime} runtime - Host-provided usage helpers.
  */
 export const fetchUsage = async (
   options: import("./types.ts").UsageOptions,
