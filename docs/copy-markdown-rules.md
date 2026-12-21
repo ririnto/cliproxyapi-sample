@@ -3,6 +3,8 @@
 Run these commands from the destination repository with `sample` set to the absolute path of this checkout.
 Review existing rules before replacing them.
 
+## Install the rules
+
 ```sh
 mkdir -p rules
 cp -i "$sample"/rules/*.ts "$sample"/rules/*.LICENSE rules/
@@ -13,9 +15,8 @@ Keep its file selection and ignores.
 If the check reports dependency files, exclude `node_modules/` as the sample does in [.gitignore](../.gitignore).
 If you replace a box-drawing search rule, remove its plugin only when no other rule uses it.
 
-Use the Node.js version and `check:markdownlint-cli2` script in [package.json](../package.json).
 Install `markdownlint` and `markdownlint-cli2` with the destination's package manager.
-The sample keeps their versions in the [pnpm catalog](../pnpm-workspace.yaml).
+Check compatibility with the [pnpm catalog](../pnpm-workspace.yaml) and copy `check:markdownlint-cli2` from [package.json](../package.json).
 
 ## Check the migration
 

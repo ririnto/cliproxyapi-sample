@@ -2,15 +2,23 @@
 description: pstack per-role model choices (overrides skill defaults)
 alwaysApply: true
 ---
-# pstack model configuration. One row per role. Delete a row to fall back to the skill default.
-# `inherit-parent` or `auto` as a value: the role runs on the parent chat model (omit Task `model` and spawn `generalPurpose`). Alias entries in a panel list still count toward its fan-out.
+# pstack models for Cursor
+
+```text
 # defaults: 3
 # budget: large (xhigh)
+```
 
-Choose one column before dispatch.
+## Choose a column
+
 Use `normal` by default and `harder` when the work involves an unknown cause, interacting components, or a difficult design decision.
 A blank `harder` cell uses `normal`.
+Delete a role row to use the skill default.
+For `inherit-parent` or `auto`, omit the Task `model` and spawn `generalPurpose`.
+Count each panel alias toward its fan-out.
 Resolve each GPT family alias to the latest available model in that family supporting the listed effort.
+
+## Role assignments
 
 | role | normal | harder |
 | --- | --- | --- |

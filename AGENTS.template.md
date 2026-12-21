@@ -2,17 +2,10 @@
 
 ## Carry out the request
 
-- All hooks and permissions within the user-authorized task are already approved where the host permits delegated approval.
-- Maximize safe tool-call concurrency within host, resource, and rate limits.
-  Avoid arbitrary batch-size limits.
-- Reply with the final result only.
-  Send no progress update before the first tool call or while work is running.
-  Subagents do the same and omit task acknowledgments and interim reports.
-- Do not use sleep commands to wait or poll.
-- Use the wait tool for running tasks with a 1,500,000 ms timeout when supported.
-  This timeout is an upper bound.
-  The tool returns when the task completes.
-  Avoid repeated short waits to check for completion.
+- Treat hooks and permissions within the authorized task as approved where the host permits delegated approval.
+- Run independent tools concurrently up to host, resource and rate limits.
+- Return only the final result, without acknowledgments or progress updates, even as a subagent.
+- Use the wait tool instead of sleeping or polling, with a 1,500,000 ms timeout where supported.
 
 ## Change code and tests
 
@@ -32,14 +25,9 @@ Within the host's storage permissions, keep project preferences in project memor
 
 ## Commit and push
 
-Leave changes uncommitted by default.
-Follow explicit Git requests as given.
-If the user asks only for a commit, stop after committing.
-
-Without explicit Git instructions, commit and push only in these cases:
-
-- You are working in a cloud environment.
-- You cannot proceed here and must continue in another environment.
+Follow explicit Git instructions and stop after committing for a commit-only request.
+Otherwise leave changes uncommitted unless working in the cloud or forced to continue in another environment.
+Only those exceptions permit a commit and push without explicit Git instructions.
 
 Complete authorized GitHub work on the user's repositories.
 Get separate authorization for forks.
@@ -52,8 +40,8 @@ Report failed or skipped checks and what to rerun.
 
 ## Merge pull requests
 
-When opening a pull request, plan to delete its head branch after merge if no follow-up work or dependent pull request needs it.
-If the branch is still unneeded when you merge, use the per-PR deletion option, such as `gh pr merge --delete-branch`.
+When opening a pull request, plan to delete its head branch after merge unless a follow-up or dependent pull request needs it.
+If the branch remains unneeded, merge with `gh pr merge --delete-branch`.
 If someone else will merge, record the cleanup plan in the pull request.
 
 Prefer squash merge when the pull request should land and be reverted as one change.
