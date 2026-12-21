@@ -29,7 +29,7 @@
     "rules/prose-format.ts",
     "rules/table-separators.ts"
   ],
-  "globs": ["**/*.md"],
   "gitignore": true,
+  "globs": ["**/*.md"],
   "ignores": ["**/rules/**"]
 }

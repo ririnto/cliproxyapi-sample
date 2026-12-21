@@ -16,8 +16,8 @@
     "claude-security@claude-plugins-official": true,
     "clear-writing@sinon": true,
     "code-simplifier@claude-plugins-official": true,
-    "codex-app-server@sinon": true,
     "codegraph@sinon": true,
+    "codex-app-server@sinon": true,
     "context7@claude-plugins-official": true,
     "ddgs@sinon": true,
     "discernment-nudge@anthropic-agent-skills": true,
@@ -203,17 +203,17 @@
         "input": 2,
         "output": 10
       },
-      "gpt-6.3-astra": {
-        "cacheRead": 0.4,
-        "cacheWrite": 10,
-        "input": 8,
-        "output": 40
-      },
       "gpt-6.2-sol": {
         "cacheRead": 0.1,
         "cacheWrite": 2.5,
         "input": 2,
         "output": 10
+      },
+      "gpt-6.3-astra": {
+        "cacheRead": 0.4,
+        "cacheWrite": 10,
+        "input": 8,
+        "output": 40
       }
     }
   },
@@ -233,13 +233,18 @@
     "deepseek-v4.1-flash": {
       "autoCompactWindow": 372000
     },
-    "gemini-helium": {
-      "autoCompactWindow": 372000
-    },
     "gemini-4-neon": {
       "autoCompactWindow": 372000
     },
+    "gemini-helium": {
+      "autoCompactWindow": 372000
+    },
     "glm-5.3-flash": {
+      "autoCompactWindow": 372000,
+      "effortLevel": "xhigh",
+      "maxEffortLevel": "max"
+    },
+    "glm-5.4": {
       "autoCompactWindow": 372000,
       "effortLevel": "xhigh",
       "maxEffortLevel": "max"
@@ -257,20 +262,15 @@
     "gpt-6.1-terra": {
       "autoCompactWindow": 272000
     },
-    "gpt-6.3-astra": {
-      "autoCompactWindow": 272000,
-      "effortLevel": "low",
-      "maxEffortLevel": "xhigh"
-    },
     "gpt-6.2-sol": {
       "autoCompactWindow": 272000,
       "effortLevel": "high",
       "maxEffortLevel": "high"
     },
-    "glm-5.4": {
-      "autoCompactWindow": 372000,
-      "effortLevel": "xhigh",
-      "maxEffortLevel": "max"
+    "gpt-6.3-astra": {
+      "autoCompactWindow": 272000,
+      "effortLevel": "low",
+      "maxEffortLevel": "xhigh"
     },
     "mai-code-2": {
       "autoCompactWindow": 372000

@@ -112,6 +112,17 @@
     "enabled": true
   },
   "mcp_servers": {
+    "agent-browser": {
+      "command": "bun",
+      "args": [
+        "--env-file=",
+        "-e",
+        "const executable = Bun.which('agent-browser');\nconst child = Bun.spawn(\n  executable ? [executable, 'mcp'] : ['bun', 'x', 'agent-browser', 'mcp'],\n  { stdio: ['inherit', 'inherit', 'inherit'] },\n);\nprocess.exitCode = await child.exited;\nif (child.signalCode) {\n  process.kill(process.pid, child.signalCode);\n}"
+      ],
+      "env": {
+        "NODE_USE_SYSTEM_CA": "1"
+      }
+    },
     "agent-desktop": {
       "command": "bun",
       "args": [
@@ -124,15 +135,20 @@
         "NODE_USE_SYSTEM_CA": "1"
       }
     },
-    "agent-browser": {
-      "command": "bun",
+    "codegraph": {
+      "command": "sh",
       "args": [
-        "--env-file=",
-        "-e",
-        "const executable = Bun.which('agent-browser');\nconst child = Bun.spawn(\n  executable ? [executable, 'mcp'] : ['bun', 'x', 'agent-browser', 'mcp'],\n  { stdio: ['inherit', 'inherit', 'inherit'] },\n);\nprocess.exitCode = await child.exited;\nif (child.signalCode) {\n  process.kill(process.pid, child.signalCode);\n}"
+        "-c",
+        "if codegraph_path=$(\n  if [ \"$(command -v codegraph)\" = codegraph ]; then\n    unset -f codegraph || :\n  fi\n  command -v codegraph\n); then\n  exec \"$codegraph_path\" serve --mcp\nfi\nexec bun x @colbymchenry/codegraph serve --mcp"
       ],
       "env": {
         "NODE_USE_SYSTEM_CA": "1"
+      }
+    },
+    "context7": {
+      "url": "https://mcp.context7.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${CONTEXT7_API_KEY}"
       }
     },
     "ddgs": {
@@ -145,25 +161,9 @@
         "UV_SYSTEM_CERTS": "true"
       }
     },
-    "context7": {
-      "url": "https://mcp.context7.com/mcp",
-      "headers": {
-        "Authorization": "Bearer ${CONTEXT7_API_KEY}"
-      }
-    },
     "rea": {
       "command": "npx",
       "args": ["-y", "rea-agents@7.0.0", "mcp"]
-    },
-    "codegraph": {
-      "command": "sh",
-      "args": [
-        "-c",
-        "if codegraph_path=$(\n  if [ \"$(command -v codegraph)\" = codegraph ]; then\n    unset -f codegraph || :\n  fi\n  command -v codegraph\n); then\n  exec \"$codegraph_path\" serve --mcp\nfi\nexec bun x @colbymchenry/codegraph serve --mcp"
-      ],
-      "env": {
-        "NODE_USE_SYSTEM_CA": "1"
-      }
     }
   }
 }
