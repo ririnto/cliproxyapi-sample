@@ -411,17 +411,17 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     }
     if (Array.isArray(value) && !value.length) {
       proxy = proxy.replace(placeholder, "\n");
-      continue;
+    } else {
+      const block = stringify(value, {
+        aliasDuplicateObjects: false,
+        defaultKeyType: "PLAIN",
+        defaultStringType: "PLAIN",
+        lineWidth: 0
+      })
+        .trimEnd()
+        .replaceAll(/^/gmu, padding);
+      proxy = proxy.replaceAll(placeholder, () => `\n${block}\n`);
     }
-    const block = stringify(value, {
-      aliasDuplicateObjects: false,
-      defaultKeyType: "PLAIN",
-      defaultStringType: "PLAIN",
-      lineWidth: 0
-    })
-      .trimEnd()
-      .replaceAll(/^/gmu, padding);
-    proxy = proxy.replaceAll(placeholder, () => `\n${block}\n`);
   }
   const proxyDocument = parseDocument(proxy);
   if (proxyDocument.errors.length > 0) {
