@@ -146,6 +146,8 @@ Copilot만 해당 모델을 제공하면 첫 요청부터 Copilot을 사용한�
 
 Copilot으로 보내는 Chat Completions 요청의 마지막 메시지가 `developer`이면 응답이 중복되거나 깨질 수 있다.
 `requests.payload.override-raw`는 이때 빈 `user` 메시지를 하나 덧붙인다.
+설정을 옮길 때 `match`는 각 `models` 항목 안에 둔다.
+규칙 바로 아래에 두면 CLIProxyAPI가 조건을 무시하고 해당 모델의 모든 요청에 메시지를 추가한다.
 마지막이 `user`나 `tool`인 요청과 다른 공급자의 요청은 바꾸지 않는다.
 Copilot OAuth 경로는 `developer`를 `system`으로 바꾸므로 이 규칙은 `github_copilot` 호환 공급자에만 적용된다.
 
@@ -396,12 +398,15 @@ Codex CLI를 재시작한다.
 | Codex에서 표시하는 모델과 컨텍스트 상한 | [Codex 선택기 정책](.codex/models.yaml) | `pnpm generate:model-catalog` |
 | 프록시 라우트, 모델, 컨텍스트 기본값 | [모델 설정](cliproxyapi/models.yaml) | `pnpm generate:cliproxyapi` |
 | 프록시 공통 설정, Codex 모델 제외, 요청 필터 | [프록시 재정의](cliproxyapi/config.overrides.yaml) | `pnpm generate:cliproxyapi` |
+| Codex 에이전트 TOML | [pstack 에이전트 원본](https://github.com/cursor/plugins/tree/main/pstack/agents) | `pnpm generate:agents` |
 
-`pnpm generate`는 프록시 샘플, Codex 카탈로그, pstack 에이전트 파일을 갱신한다.
-두 생성기는 각 디렉터리의 `models.yaml`을 따로 읽는다.
+`pnpm generate`는 위 생성기를 모두 실행한다.
+선택기와 프록시는 [버전 비교 코드](.codex/model-versions.ts)를 공유하지만 각 디렉터리의 `models.yaml`을 따로 읽는다.
+선택기는 제외 목록을 적용한 뒤 모델 계열별로 최신 버전을 정한다.
+프록시는 Codex OAuth 설정에 `visibility: list`인 최신 버전과 직접 지정한 모델을 포함한다.
 프록시 생성기는 [CLIProxyAPI의 main 샘플](https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml)에 로컬 설정을 적용한다.
-`pnpm check:cliproxyapi`와 `pnpm check:model-catalog`는 시스템 임시 디렉터리 아래에 작업 디렉터리를 만들어 생성 결과를 파일로 쓰고 포맷한 뒤 추적 파일과 비교한다.
-차이가 나면 추적 파일을 변경하지 않고 종료 상태 1을 반환한다.
+`pnpm check:cliproxyapi`와 `pnpm check:model-catalog`는 임시 디렉터리에서 생성한 결과를 저장소 파일과 비교한다.
+차이가 있으면 파일을 덮어쓰지 않고 종료 코드 1을 반환한다.
 
 Copilot 요청 재정의를 바꿨다면 `cliproxyapi`를 설치한 뒤 `node --test tests/copilot-trailing-developer.test.ts`를 실행한다.
 이 검사는 격리한 프록시와 모의 상위 서버로 마지막 `developer` 메시지 처리를 확인하며, `cliproxyapi`가 없으면 건너뛴다.
@@ -411,7 +416,8 @@ Copilot 요청 재정의를 바꿨다면 `cliproxyapi`를 설치한 뒤 `node --
 [로컬 YAML 정책](.codex/models.yaml)의 `models`에서 모델별 설정을 편집한다.
 중복 키, 복합 키, YAML 별칭과 사용자 정의 태그는 사용할 수 없다.
 `pnpm generate:model-catalog`는 [공식 models.json](https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json)을 읽어 [.codex/model_catalog.json](.codex/model_catalog.json)을 만든다.
-Codex는 생성된 파일을 읽는다. 생성기는 설치된 사용자 설정을 변경하지 않는다.
+Codex는 생성된 파일을 읽는다.
+생성기는 설치된 사용자 설정을 변경하지 않는다.
 
 공식 원본을 `models.json`으로 저장해 두면 의존성 설치 후 네트워크 없이 생성하고 검사할 수 있다.
 생성 결과를 다시 원본으로 쓰면 이미 제외한 모델을 찾을 수 없다.
@@ -449,15 +455,17 @@ node --test tests/model-catalog.test.ts
 - 프록시 YAML에서 반복되는 `efforts` 목록은 `<<: &이름`으로 정의하고 `<<: *이름`으로 재사용한다.
 - 공급자 라우트 키에는 샘플 값만 두고 실제 키는 설치한 설정에 넣는다.
 
-다른 저장소에는 [Codex 카탈로그 생성기](docs/copy-model-catalog.md)와 [Markdown 규칙](docs/copy-markdown-rules.md)을 각각 옮길 수 있다.
-
 ### 프록시 재정의
 
 생성기가 업스트림 블록을 찾지 못하면 [재정의 파일](cliproxyapi/config.overrides.yaml)의 `anchor`와 원본을 비교한다.
 기존 내용을 주석으로 남겨야 하는 블록에만 `comment: true`를 쓴다.
 
-`pnpm generate:agents`는 [upstream pstack 에이전트](https://github.com/cursor/plugins/tree/main/pstack/agents)의 Markdown을 가져와 `.codex/agents/`의 `poteto-agent.toml`과 `comment-sicko.toml`을 갱신한다.
-갱신한 TOML을 사용자 설정으로 적용하려면 `${CODEX_HOME:-$HOME/.codex}/agents/`에 복사한다.
+### Codex 에이전트 설치
+
+`pnpm generate:agents`로 `.codex/agents/`의 `poteto-agent.toml`과 `comment-sicko.toml`을 갱신한다.
+사용할 파일을 `${CODEX_HOME:-$HOME/.codex}/agents/`에 복사한다.
+
+### 로컬 검사와 CI
 
 기여 시 [공통 개발 지침](.agents/engineering.md)을 참고한다.
 [package.json](package.json)에 지정된 Node.js와 pnpm을 사용한다.
@@ -466,10 +474,12 @@ node --test tests/model-catalog.test.ts
 
 ```sh
 pnpm install --frozen-lockfile
-node --test tests/model-catalog.test.ts
+node --test tests/*.test.ts
 uv run --locked poe check:test
 pnpm pre-push
 ```
 
 [CI](.github/workflows/checks.yml)는 `pnpm install --frozen-lockfile`과 `pnpm check`만 실행한다.
-`node --test tests/model-catalog.test.ts`와 `poe check:test`는 로컬에서 실행한다.
+Node 테스트와 `git-sync` 테스트는 로컬에서 별도로 실행한다.
+
+다른 저장소에서 재사용하려면 [Codex 카탈로그 생성기 복사](docs/copy-model-catalog.md)와 [Markdown 규칙 복사](docs/copy-markdown-rules.md)를 참고한다.

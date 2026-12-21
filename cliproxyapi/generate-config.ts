@@ -14,78 +14,15 @@ import {
   visit
 } from "yaml";
 
+import { selectModelVersions } from "../.codex/model-versions.ts";
+
 const root = path.resolve(import.meta.dirname, "..");
-/** @param {string} url - URL of the upstream source file. */
 const fetchSource = async (url: string) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!response.ok) {
     throw new Error(`Could not load ${url}: HTTP ${response.status}`);
   }
   return await response.text();
-};
-
-const versionedLanePattern =
-  /^gpt-(?<version>[0-9]+(?:\.[0-9]+)*)-(?<lane>[A-Za-z]+)$/u;
-
-interface ModelVersion {
-  slug: string;
-  lane: string;
-  version: bigint[];
-}
-
-/** @type {(candidate: ModelVersion, current: ModelVersion) => boolean} */
-const isNewer: (candidate: ModelVersion, current: ModelVersion) => boolean = (
-  candidate,
-  current
-): boolean => {
-  for (
-    let index = 0;
-    index < Math.max(candidate.version.length, current.version.length);
-    index += 1
-  ) {
-    const part = candidate.version[index] ?? 0n;
-    const previous = current.version[index] ?? 0n;
-    if (part !== previous) {
-      return part > previous;
-    }
-  }
-  return false;
-};
-
-/** @param {CatalogModel[]} models - Source model records. */
-const modelVersions = (models: CatalogModel[]) => {
-  /** @type {Map<string, ModelVersion>} */
-  const versions = new Map<string, ModelVersion>();
-  for (const { slug } of models) {
-    const { lane, version } = versionedLanePattern.exec(slug)?.groups ?? {};
-    if (lane !== undefined && version !== undefined) {
-      versions.set(slug, {
-        slug,
-        lane,
-        version: version.split(".").map(BigInt)
-      });
-    }
-  }
-  return versions;
-};
-
-/** @param {CatalogModel[]} upstreamModels - Official upstream model records. */
-const latestListedVersionsByLane = (upstreamModels: CatalogModel[]) => {
-  const versions = modelVersions(upstreamModels);
-  /** @type {Map<string, ModelVersion>} */
-  const latestListedByLane = new Map<string, ModelVersion>();
-  for (const { slug, visibility } of upstreamModels) {
-    const version = versions.get(slug);
-    const current = version && latestListedByLane.get(version.lane);
-    if (
-      visibility === "list" &&
-      version !== undefined &&
-      (current === undefined || isNewer(version, current))
-    ) {
-      latestListedByLane.set(version.lane, version);
-    }
-  }
-  return latestListedByLane;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -266,11 +203,7 @@ const resolveRouteContextWindows = (catalog: CatalogModel[]) => {
   );
 };
 
-/**
- * @param {string} upstream - Upstream configuration.
- */
 const applyTemplate = (upstream: string) => {
-  /** @type {unknown} */
   const proxyOverrides: unknown = parse(
     fs.readFileSync(new URL("config.overrides.yaml", import.meta.url), "utf-8")
   );
@@ -314,12 +247,7 @@ const effortFields = {
   "openai-compatibility": "reasoning_effort"
 } as const;
 
-/**
- * @param {string} template - Upstream sample.
- * @param {CatalogModel[]} catalog - Official Codex models.
- */
 const renderConfig = (template: string, catalog: CatalogModel[]) => {
-  const latestListedByLane = latestListedVersionsByLane(catalog);
   const routeWindows = resolveRouteContextWindows(catalog);
   const rules = (["claude", "openai-compatibility"] as const).flatMap(
     (protocol) => {
@@ -375,10 +303,10 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     ])
   );
   const entries = new Map(catalog.map((model) => [model.slug, model]));
-  const codexSlugs = new Set([
-    ...Array.from(latestListedByLane.values(), ({ slug }) => slug),
-    ...codexContextWindows.keys()
-  ]);
+  const { latest } = selectModelVersions(
+    catalog.filter(({ visibility }) => visibility === "list")
+  );
+  const codexSlugs = new Set([...latest, ...codexContextWindows.keys()]);
   const codexContext = Array.from(codexSlugs, (slug) => {
     const target = entries.get(slug);
     return {

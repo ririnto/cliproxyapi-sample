@@ -5,9 +5,10 @@ Keep its provider settings, exclusions and reasoning levels.
 
 ```sh
 mkdir -p .codex
-cp -i "$sample/.codex/generate-model-catalog.ts" .codex/
+cp -i "$sample/.codex/generate-model-catalog.ts" "$sample/.codex/model-versions.ts" .codex/
 ```
 
+Copy both files from the same revision.
 Use the [sample policy](../.codex/models.yaml) to check the structure of the destination's `.codex/models.yaml`.
 Keep one entry per slug and expand YAML aliases.
 When excluding an effort, choose a default that the model still supports.
@@ -22,9 +23,6 @@ Use that same file for both commands because the generated catalog already omits
 node .codex/generate-model-catalog.ts ./models.json
 node .codex/generate-model-catalog.ts ./models.json --check
 ```
-
-Keep `match` inside each model entry when copying `requests.payload.override-raw`.
-CLIProxyAPI ignores a rule-level `match`, so the rule would then apply to every request from the matched models.
 
 Review `.codex/model_catalog.json` and run the destination's tests.
 Run `node --test tests/model-catalog.test.ts` in the sample checkout only, since it also needs the proxy generator and fixtures.
