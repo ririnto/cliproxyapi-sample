@@ -20,22 +20,21 @@ export const selectModelVersions = (
   models: readonly { readonly slug: string }[]
 ) => {
   const byLane = new Map<string, { slug: string; version: bigint[] }>();
-  const older = new Set<string>();
+  const versioned = new Set<string>();
   for (const { slug } of models) {
     const groups = versionedSlug.exec(slug)?.groups;
-    if (!groups) {
-      continue;
+    if (groups) {
+      versioned.add(slug);
+      const version = groups.version.split(".").map(BigInt);
+      const current = byLane.get(groups.lane);
+      if (!current || isNewer(version, current.version)) {
+        byLane.set(groups.lane, { slug, version });
+      }
     }
-    const version = groups.version.split(".").map(BigInt);
-    const current = byLane.get(groups.lane);
-    if (current && !isNewer(version, current.version)) {
-      older.add(slug);
-      continue;
-    }
-    if (current) {
-      older.add(current.slug);
-    }
-    byLane.set(groups.lane, { slug, version });
   }
-  return { latest: Array.from(byLane.values(), ({ slug }) => slug), older };
+  const latest = Array.from(byLane.values(), ({ slug }) => slug);
+  for (const slug of latest) {
+    versioned.delete(slug);
+  }
+  return { latest, older: versioned };
 };
