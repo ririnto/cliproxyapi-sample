@@ -505,18 +505,17 @@ const drawRow = (row: ProviderRow, column: Column, now: number) => {
   for (const [index, metric] of row.metrics.entries()) {
     const part = column.metrics[index];
     const reset = resetText(metric, now);
-    if (part === undefined) {
-      continue;
+    if (part !== undefined) {
+      spans.push(
+        ...(index === 0 ? [] : [colored(" · ", dim)]),
+        pad(metric.label, part.label, "end"),
+        " ",
+        pad(metric.value, part.value, "end"),
+        ...(reset === ""
+          ? []
+          : [colored(` ↻${reset.padStart(part.tail, " ")}`, dim)])
+      );
     }
-    spans.push(
-      ...(index === 0 ? [] : [colored(" · ", dim)]),
-      pad(metric.label, part.label, "end"),
-      " ",
-      pad(metric.value, part.value, "end"),
-      ...(reset === ""
-        ? []
-        : [colored(` ↻${reset.padStart(part.tail, " ")}`, dim)])
-    );
   }
   if (row.note !== null) {
     spans.push(colored(" · ", dim), row.note);

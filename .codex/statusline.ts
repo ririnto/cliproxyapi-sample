@@ -250,13 +250,14 @@ const runServer = async () => {
         await once(child, "close");
       };
       refreshReady = ready.promise;
-      void collect()
+      collect()
         .catch(reportAddonFailure)
         .finally(() => {
           nextRefresh = performance.now() + 15_000;
           refreshReady = null;
           ready.resolve(undefined);
-        });
+        })
+        .catch(reportAddonFailure);
     }
     await refreshReady;
   };

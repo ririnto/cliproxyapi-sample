@@ -6,9 +6,9 @@ export const unstyled = (text: string) => {
     if (text[index] === "\u001B") {
       // A colour sequence ends at `m`; a stray escape is simply dropped.
       index = Math.max(index, text.indexOf("m", index));
-      continue;
+    } else {
+      result += text[index];
     }
-    result += text[index];
   }
   return result;
 };
@@ -192,15 +192,14 @@ export const rowText = (
       agent.columns !== undefined && agent.columns > 0
         ? agent.columns - width(cells) - 1
         : Number.POSITIVE_INFINITY;
-    if (room < 0) {
-      continue;
-    }
-    const head = headOf(leftOf(agent), room);
-    if (head) {
-      const gap = Number.isFinite(room)
-        ? Math.max(1, room + 1 - width(head))
-        : 1;
-      return cells ? `${head}${" ".repeat(gap)}${cells}` : head;
+    if (room >= 0) {
+      const head = headOf(leftOf(agent), room);
+      if (head) {
+        const gap = Number.isFinite(room)
+          ? Math.max(1, room + 1 - width(head))
+          : 1;
+        return cells ? `${head}${" ".repeat(gap)}${cells}` : head;
+      }
     }
   }
   return "";

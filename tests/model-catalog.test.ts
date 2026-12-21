@@ -344,6 +344,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.equal(fs.readFileSync(output, "utf-8"), updated);
   });
 
+  const invalidCases: Promise<void>[] = [];
   for (const [name, invalid] of Object.entries({
     missing: [{}],
     blank: [{ slug: " " }],
@@ -368,17 +369,19 @@ await suite("model generators", { concurrency: 2 }, async () => {
     default: [{ slug: luna.slug, "exclude-effort": ["medium"] }],
     all: [{ slug: luna.slug, "exclude-effort": ["medium", "high", "max"] }]
   })) {
-    void it(`preserves the picker on invalid policy: ${name}`, async (t) => {
-      const { policy, output, run } = catalogFixture(t);
-      fs.writeFileSync(output, baseCatalog);
-      fs.writeFileSync(policy, stringify({ models: invalid }));
-      const result = await run(["-"], JSON.stringify({ models: [luna] }));
-      assert.equal(result.code, 1);
-      if (name === "default" || name === "unsupported") {
-        assert.match(result.stderr, /default_reasoning_level.*gpt-6-luna/u);
-      }
-      assert.equal(fs.readFileSync(output, "utf-8"), baseCatalog);
-    });
+    invalidCases.push(
+      it(`preserves the picker on invalid policy: ${name}`, async (t) => {
+        const { policy, output, run } = catalogFixture(t);
+        fs.writeFileSync(output, baseCatalog);
+        fs.writeFileSync(policy, stringify({ models: invalid }));
+        const result = await run(["-"], JSON.stringify({ models: [luna] }));
+        assert.equal(result.code, 1);
+        if (name === "default" || name === "unsupported") {
+          assert.match(result.stderr, /default_reasoning_level.*gpt-6-luna/u);
+        }
+        assert.equal(fs.readFileSync(output, "utf-8"), baseCatalog);
+      })
+    );
   }
 
   for (const [name, yaml] of Object.entries({
@@ -387,23 +390,28 @@ await suite("model generators", { concurrency: 2 }, async () => {
     alias: "excluded-models: &empty []\nmodels: *empty",
     tag: "models: !custom []"
   })) {
-    void it(`preserves the picker on invalid YAML: ${name}`, async (t) => {
-      const { policy, output, run } = catalogFixture(t);
-      fs.writeFileSync(output, "previous");
-      fs.writeFileSync(policy, yaml);
-      const result = await run(["-"], baseCatalog);
-      assert.equal(result.code, 1, result.stderr);
-      assert.equal(fs.readFileSync(output, "utf-8"), "previous");
-    });
+    invalidCases.push(
+      it(`preserves the picker on invalid YAML: ${name}`, async (t) => {
+        const { policy, output, run } = catalogFixture(t);
+        fs.writeFileSync(output, "previous");
+        fs.writeFileSync(policy, yaml);
+        const result = await run(["-"], baseCatalog);
+        assert.equal(result.code, 1, result.stderr);
+        assert.equal(fs.readFileSync(output, "utf-8"), "previous");
+      })
+    );
   }
 
-  await it("rejects duplicate upstream slugs before writing a picker", async (t) => {
-    const { policy, output, run } = catalogFixture(t);
-    fs.writeFileSync(policy, "models: []");
-    const result = await run(["-"], JSON.stringify({ models: [luna, luna] }));
-    assert.equal(result.code, 1);
-    assert.equal(fs.existsSync(output), false);
-  });
+  invalidCases.push(
+    it("rejects duplicate upstream slugs before writing a picker", async (t) => {
+      const { policy, output, run } = catalogFixture(t);
+      fs.writeFileSync(policy, "models: []");
+      const result = await run(["-"], JSON.stringify({ models: [luna, luna] }));
+      assert.equal(result.code, 1);
+      assert.equal(fs.existsSync(output), false);
+    })
+  );
+  await Promise.all(invalidCases);
 
   await it("preserves the picker when an added model exceeds the Codex i32 priority limit", async (t) => {
     const { generate, output, run } = catalogFixture(t);
