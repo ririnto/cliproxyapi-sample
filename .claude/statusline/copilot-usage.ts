@@ -6,23 +6,12 @@ import path from "node:path";
 const GITHUB_COM = "https://github.com";
 const COPILOT_API = "https://api.github.com";
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is import("./types.ts").JsonRecord} Record check.
- */
 const isRecord = (value: unknown): value is import("./types.ts").JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is number} Finite check.
- */
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/**
- * @param {unknown} value - Timestamp.
- */
 const nowValue = (value: unknown) => {
   if (value instanceof Date) {
     return value.getTime();
@@ -30,9 +19,6 @@ const nowValue = (value: unknown) => {
   return isFiniteNumber(value) ? value : Date.now();
 };
 
-/**
- * @param {string} text - JSONC document.
- */
 const stripJsonc = (text: string) => {
   let result = "";
   let inString = false;
@@ -69,20 +55,12 @@ const stripJsonc = (text: string) => {
   return result;
 };
 
-/**
- * @param {string} filePath - File location.
- * @param {boolean} [jsonc] - Strip comments.
- * @returns {Promise<Record<string,unknown>|undefined|null>} Valid result or absence.
- */
 const readJson = async (
   filePath: string,
   jsonc = false
 ): Promise<Record<string, unknown> | undefined | null> => {
   try {
     const text = await readFile(filePath, "utf-8");
-    /**
-     * @type {unknown}
-     */
     const value: unknown = JSON.parse(jsonc ? stripJsonc(text) : text);
     return isRecord(value) ? value : undefined;
   } catch {
@@ -96,19 +74,11 @@ const readJson = async (
   return null;
 };
 
-/**
- * @param {unknown} timestamp - Reset timestamp.
- * @param {number} now - Current time.
- */
 const resetAfter = (timestamp: unknown, now: number) =>
   isFiniteNumber(timestamp) && timestamp > 0
     ? Math.max(0, Math.trunc(timestamp - now))
     : 0;
 
-/**
- * @param {(import("./types.ts").Metric | undefined)[]} metrics - Candidate metrics.
- * @param {string} label - Group label.
- */
 const snapshot = (
   metrics: (import("./types.ts").Metric | undefined)[],
   label: string
@@ -125,13 +95,6 @@ const snapshot = (
     : undefined;
 };
 
-/**
- * @param {string} label - Metric label.
- * @param {unknown} used - Used amount.
- * @param {unknown} total - Quota.
- * @param {number} resetsInMs - Reset delay.
- * @returns {import("./types.ts").Metric | undefined} Valid metric.
- */
 const usageMetric = (
   label: string,
   used: unknown,
@@ -154,11 +117,6 @@ const ENVIRONMENT_TOKEN_NAMES = [
   "GITHUB_TOKEN"
 ];
 
-/**
- * @param {Record<string, string | undefined> | undefined} environment - Environment.
- * @param {number} [index] - Candidate index.
- * @returns {string[]} Ordered tokens.
- */
 const candidateEnvironmentTokens = (
   environment: Record<string, string | undefined> | undefined,
   index = 0
@@ -174,9 +132,6 @@ const candidateEnvironmentTokens = (
   return typeof token === "string" && token !== "" ? [token, ...rest] : rest;
 };
 
-/**
- * @param {unknown} host - Host input.
- */
 const normalizeHost = (host: unknown) => {
   if (typeof host !== "string" || host === "") {
     return GITHUB_COM;
@@ -185,30 +140,17 @@ const normalizeHost = (host: unknown) => {
   return trimmed.includes("://") ? trimmed : `https://${trimmed}`;
 };
 
-/**
- * @param {unknown} host - Host input.
- */
 const copilotApiHost = (host: unknown) => {
   const normalized = normalizeHost(host);
   return normalized === GITHUB_COM ? COPILOT_API : normalized;
 };
 
-/**
- * @param {string} home - Home directory.
- */
-/**
- * @param {unknown} value - OAuth entry.
- * @returns {value is Record<string, unknown> & {accessToken: string}} Token-bearing record.
- */
 const hasAccessToken = (
   value: unknown
 ): value is Record<string, unknown> & { accessToken: string } =>
   isRecord(value) &&
   typeof value.accessToken === "string" &&
   value.accessToken !== "";
-/**
- * @param {string} home - Home directory.
- */
 const intellijCandidates = async (home: string) => {
   const oauth = await readJson(
     path.join(home, ".config", "github-copilot", "oauth.json")
@@ -228,9 +170,6 @@ const intellijCandidates = async (home: string) => {
   );
 };
 
-/**
- * @param {string} home - Home directory.
- */
 const openCodeCopilotCandidates = async (home: string) => {
   const auth = await readJson(
     path.join(home, ".local", "share", "opencode", "auth.json")
@@ -252,9 +191,6 @@ const openCodeCopilotCandidates = async (home: string) => {
   ];
 };
 
-/**
- * @param {string} home - Home directory.
- */
 const ghCliCandidates = async (home: string) => {
   const hosts = await readJson(path.join(home, ".config", "gh", "hosts.json"));
   return Object.entries(hosts ?? {}).flatMap(([authority, value]) => {
@@ -274,10 +210,6 @@ const ghCliCandidates = async (home: string) => {
   });
 };
 
-/**
- * @param {import("./types.ts").UsageOptions} options - Lookup options.
- * @param {string} home - Home directory.
- */
 const keychainToken = (
   options: import("./types.ts").UsageOptions,
   home: string
@@ -305,10 +237,6 @@ const keychainToken = (
   }
 };
 
-/**
- * @param {import("./types.ts").UsageOptions} options - Lookup options.
- * @param {string} credential - Explicit token.
- */
 const copilotCandidates = async (
   options: import("./types.ts").UsageOptions,
   credential: string
@@ -348,10 +276,6 @@ const copilotCandidates = async (
   ];
 };
 
-/**
- * @param {Record<string, unknown>} payload - Usage payload.
- * @param {number} now - Current time.
- */
 const copilotReset = (payload: Record<string, unknown>, now: number) => {
   if (
     typeof payload.quota_reset_date_utc === "string" &&
@@ -375,9 +299,6 @@ const COPILOT_PLANS = new Set([
   "team"
 ]);
 
-/**
- * @param {unknown} plan - Plan metadata.
- */
 const planLabel = (plan: unknown) => {
   const name =
     typeof plan === "string" && COPILOT_PLANS.has(plan)
@@ -386,9 +307,6 @@ const planLabel = (plan: unknown) => {
   return name === "" ? "" : name.charAt(0).toUpperCase() + name.slice(1);
 };
 
-/**
- * @param {Record<string, unknown>} payload - Usage payload.
- */
 const groupLabel = (payload: Record<string, unknown>) => {
   if (payload.access_type_sku === "free_limited_copilot") {
     return "Copilot (Free)";
@@ -403,11 +321,6 @@ const QUOTA_METRICS = [
   ["Premium", "premium_interactions"]
 ];
 
-/**
- * @param {string} label - Metric label.
- * @param {unknown} window - Quota payload.
- * @param {number} reset - Reset delay.
- */
 const quotaMetric = (label: string, window: unknown, reset: number) => {
   const entitlement =
     isRecord(window) && isFiniteNumber(window.entitlement)
@@ -431,17 +344,6 @@ const quotaMetric = (label: string, window: unknown, reset: number) => {
     : undefined;
 };
 
-/**
- * @param {string} label - Metric label.
- * @param {unknown} window - Quota payload.
- * @param {number} reset - Reset delay.
- */
-/**
- * @param {Record<string, unknown>} payload - Usage payload.
- * @param {number} reset - Reset delay.
- * @param {number} [index] - Metric index.
- * @returns {import("./types.ts").Metric[]} Valid metrics.
- */
 const quotaMetrics = (
   payload: Record<string, unknown>,
   reset: number,
@@ -462,13 +364,6 @@ const quotaMetrics = (
   return metric ? [metric, ...rest] : rest;
 };
 
-/**
- * @param {{host:string,scheme:string,token:string}[]} candidates - Ordered credentials.
- * @param {import("./types.ts").UsageOptions} options - Lookup options.
- * @param {import("./types.ts").UsageRuntime["requestJson"]} requestJson - Host HTTP transport.
- * @param {number} [index] - Candidate index.
- * @returns {Promise<import("./types.ts").Snapshot|undefined|null>} Available usage.
- */
 const fetchCandidate = async (
   candidates: { host: string; scheme: string; token: string }[],
   options: import("./types.ts").UsageOptions,
@@ -511,10 +406,6 @@ const fetchCandidate = async (
   return null;
 };
 
-/**
- * @param {import("./types.ts").UsageOptions} options - Lookup options.
- * @param {import("./types.ts").UsageRuntime} runtime - Host-provided usage helpers.
- */
 export const fetchUsage = async (
   options: import("./types.ts").UsageOptions,
   { withUsageCache, requestJson }: import("./types.ts").UsageRuntime

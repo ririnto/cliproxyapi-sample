@@ -1,22 +1,11 @@
 const USAGE_URL = "https://api.z.ai/api/monitor/usage/quota/limit";
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is import("./types.ts").JsonRecord} Whether the value has the required shape.
- */
 const isRecord = (value: unknown): value is import("./types.ts").JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is number} Whether the value has the required shape.
- */
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/**
- * @param {unknown} value - Current timestamp.
- */
 const nowValue = (value: unknown) => {
   if (value instanceof Date) {
     return value.getTime();
@@ -24,21 +13,11 @@ const nowValue = (value: unknown) => {
   return isFiniteNumber(value) ? value : Date.now();
 };
 
-/**
- * @param {unknown} timestamp - Reset time.
- * @param {number} now - Current time.
- */
 const resetAfter = (timestamp: unknown, now: number) =>
   isFiniteNumber(timestamp) && timestamp > 0
     ? Math.max(0, Math.trunc(timestamp - now))
     : 0;
 
-/**
- * @param {string} label - Window.
- * @param {unknown} percentage - Usage percentage.
- * @param {number} resetsInMs - Reset delay.
- * @returns {import("./types.ts").Metric | undefined} Normalized metric.
- */
 const percentageMetric = (
   label: string,
   percentage: unknown,
@@ -53,10 +32,6 @@ const percentageMetric = (
       }
     : undefined;
 
-/**
- * @param {(import("./types.ts").Metric | undefined)[]} metrics - Values.
- * @param {string | undefined} label - Tier label.
- */
 const snapshot = (
   metrics: (import("./types.ts").Metric | undefined)[],
   label: string | undefined
@@ -73,20 +48,12 @@ const snapshot = (
     : undefined;
 };
 
-/**
- * @type {Record<string, string>}
- */
 const TIER_LABELS: Record<string, string> = {
   lite: "Lite",
   max: "Max",
   pro: "Pro"
 };
 
-/**
- * @param {string} credential - API token.
- * @param {import("./types.ts").UsageOptions} options - Request options.
- * @param {import("./types.ts").UsageRuntime["requestJson"]} requestJson - Host HTTP transport.
- */
 const fetchUsageData = async (
   credential: string,
   options: import("./types.ts").UsageOptions,
@@ -103,9 +70,6 @@ const fetchUsageData = async (
   );
   const data = isRecord(payload?.data) ? payload.data : null;
   const successful = Boolean(payload?.success);
-  /**
-   * @type {unknown[] | null}
-   */
   const limits: unknown[] | null =
     successful && Array.isArray(data?.limits) ? data.limits : null;
   if (limits === null) {
@@ -137,10 +101,6 @@ const fetchUsageData = async (
   );
 };
 
-/**
- * @param {import("./types.ts").UsageOptions} options - Lookup options.
- * @param {import("./types.ts").UsageRuntime} runtime - Host-provided usage helpers.
- */
 export const fetchUsage = async (
   options: import("./types.ts").UsageOptions,
   { withUsageCache, requestJson }: import("./types.ts").UsageRuntime

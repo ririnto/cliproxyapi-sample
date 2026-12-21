@@ -32,34 +32,14 @@ interface ProviderUpdate {
 const responseBudgetMs = 800;
 const staleUsageMs = 30 * 60_000;
 
-/**
- * @param {unknown} value - Untrusted input.
- * @returns {RecordValue} Object fields or an empty record.
- */
 const record = (value: unknown): RecordValue => (isRecord(value) ? value : {});
-/**
- * @param {unknown} value - Untrusted list.
- * @returns {unknown[]} Array elements or an empty list.
- */
 const array = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : [];
-/**
- * @param {unknown} value - Untrusted path.
- * @param {string} fallback - Default path.
- */
 const textOr = (value: unknown, fallback = "") =>
   typeof value === "string" && value !== "" ? value : fallback;
 
-/**
- * @param {unknown} value - Candidate value.
- * @param {unknown} alternative - Falsy fallback.
- */
 const truthy = Boolean;
 
-/**
- * @param {unknown} value - Candidate.
- * @param {unknown} alternative - Fallback.
- */
 const truthyOr = (value: unknown, alternative: unknown) =>
   truthy(value) ? value : alternative;
 
@@ -75,25 +55,15 @@ const GROUP_SEPARATOR = `${DIM} │ ${RESET}`;
 const PCT_GREEN = 70;
 const PCT_YELLOW = 90;
 
-/**
- * @param {unknown} value - value input.
- */
 const displayText = (value: unknown) =>
   stripVTControlCharacters(String(value)).replaceAll(
     /[\p{Cc}\u{2028}\u{2029}]+/gu,
     " "
   );
 
-/**
- * @param {unknown} value - value input.
- * @returns {value is RecordValue} Whether value has object fields.
- */
 const isRecord = (value: unknown): value is RecordValue =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * @param {RecordValue} metric - metric input.
- */
 const metricPercentage = (metric: RecordValue) => {
   if (metric?.type === "usage") {
     return Number(metric.total) > 0
@@ -103,17 +73,9 @@ const metricPercentage = (metric: RecordValue) => {
   return metric?.percentage ?? 0;
 };
 
-/**
- * @param {number} number - number input.
- * @param {number} divisor - divisor input.
- * @param {string} suffix - suffix input.
- */
 const scaledText = (number: number, divisor: number, suffix: string) =>
   `${(number / divisor).toFixed(1).replace(/\.0$/u, "")}${suffix}`;
 
-/**
- * @param {unknown} value - value input.
- */
 const preciseText = (value: unknown) => {
   const number = Number(value);
   if (!Number.isFinite(number)) {
@@ -125,9 +87,6 @@ const preciseText = (value: unknown) => {
   return number >= 1000 ? `${(number / 1000).toFixed(2)}k` : number.toFixed(2);
 };
 
-/**
- * @param {unknown} value - value input.
- */
 const numberText = (value: unknown) => {
   const number = Number(value);
   if (!Number.isFinite(number)) {
@@ -141,9 +100,6 @@ const numberText = (value: unknown) => {
     : String(Number(number.toFixed(1)));
 };
 
-/**
- * @param {unknown} milliseconds - milliseconds input.
- */
 const resetText = (milliseconds: unknown) => {
   const value = Number(milliseconds);
   if (!Number.isFinite(value) || value <= 0) {
@@ -159,9 +115,6 @@ const resetText = (milliseconds: unknown) => {
   return hours > 0 ? `${hours}h${minutes ? `${minutes}m` : ""}` : `${minutes}m`;
 };
 
-/**
- * @param {number} percentage - percentage input.
- */
 const barColor = (percentage: number) => {
   if (!Number.isFinite(percentage)) {
     return "";
@@ -174,9 +127,6 @@ const barColor = (percentage: number) => {
     : "\u001B[38;2;233;144;169m";
 };
 
-/**
- * @param {number} percentage - percentage input.
- */
 const usageBar = (percentage: number) => {
   const steps = Math.max(
     percentage > 0 ? 1 : 0,
@@ -185,9 +135,6 @@ const usageBar = (percentage: number) => {
   return "▰".repeat(steps) + DIM + "▱".repeat(8 - steps);
 };
 
-/**
- * @param {string} cwd - cwd input.
- */
 const gitBranch = async (cwd: string) => {
   try {
     const git = spawn("git", ["branch", "--show-current"], {
@@ -211,9 +158,6 @@ const gitBranch = async (cwd: string) => {
   }
 };
 
-/**
- * @param {RecordValue} metric - metric input.
- */
 const metricDisplay = (metric: RecordValue) => {
   if (!isRecord(metric)) {
     return "";
@@ -234,9 +178,6 @@ const metricDisplay = (metric: RecordValue) => {
     : `${Number(Math.max(0, 100 - Number(truthyOr(metric.percentage, 0))).toFixed(1))}% left`;
 };
 
-/**
- * @param {RecordValue} metric - metric input.
- */
 const metricPercent = (metric: RecordValue) => {
   try {
     if (metric.type === "credit") {
@@ -249,11 +190,6 @@ const metricPercent = (metric: RecordValue) => {
   }
 };
 
-/**
- * @param {unknown} showAbove - showAbove input.
- * @param {string} groupLabel - groupLabel input.
- * @param {string} metricLabel - metricLabel input.
- */
 const thresholdFor = (
   showAbove: unknown,
   groupLabel: string,
@@ -263,9 +199,6 @@ const thresholdFor = (
     ? Number(showAbove[metricLabel] ?? showAbove[groupLabel] ?? 0)
     : Number(truthyOr(showAbove, 0));
 
-/**
- * @param {RecordValue} metric - metric input.
- */
 const metricParts = (metric: RecordValue) => {
   const reset = metric.resetsInMs ?? metric.resets_in_ms;
   return {
@@ -275,11 +208,6 @@ const metricParts = (metric: RecordValue) => {
   };
 };
 
-/**
- * @param {RecordValue} metric - metric input.
- * @param {ProviderCell} cell - Widths to pad the parts to, for a row that aligns them.
- * @param {boolean} follows - Whether a metric precedes this one.
- */
 const renderMetric = (
   metric: RecordValue,
   cell: ProviderCell = NO_PAD,
@@ -291,24 +219,14 @@ const renderMetric = (
   return `${follows ? `${label.padEnd(cell[0])} ` : label.padStart(cell[0])} ${color}${value.padStart(cell[1])}${RESET}${tail === "" ? "" : `${DIM} ↻${tail.padStart(cell[2])}${RESET}`}`;
 };
 
-/**
- * @param {unknown} value - value input.
- * @returns {value is number} Whether value is finite.
- */
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/**
- * @param {unknown} window - window input.
- */
 const usedPercentage = (window: unknown) => {
   const percentage = record(window).used_percentage;
   return isFiniteNumber(percentage) && percentage >= 0 ? percentage : null;
 };
 
-/**
- * @param {unknown} window - window input.
- */
 const spendDollarPair = (window: unknown) => {
   const used = record(window).used_usd;
   const limit = record(window).limit_usd;
@@ -317,9 +235,6 @@ const spendDollarPair = (window: unknown) => {
     : null;
 };
 
-/**
- * @param {unknown} rateLimits - rateLimits input.
- */
 const nativeUsageFor = (rateLimits: unknown) => {
   if (!isRecord(rateLimits)) {
     return false;
@@ -333,12 +248,6 @@ const nativeUsageFor = (rateLimits: unknown) => {
   );
 };
 
-/**
- * @param {string} key - key input.
- * @param {string} label - label input.
- * @param {RecordValue} rateLimits - rateLimits input.
- * @param {number} nowMs - nowMs input.
- */
 const windowRow = (
   key: string,
   label: string,
@@ -359,10 +268,6 @@ const windowRow = (
       };
 };
 
-/**
- * @param {RecordValue} rateLimits - rateLimits input.
- * @param {number} nowMs - nowMs input.
- */
 const spendRow = (
   rateLimits: RecordValue,
   nowMs: number
@@ -389,10 +294,6 @@ const spendRow = (
     : metric;
 };
 
-/**
- * @param {RecordValue} rateLimits - rateLimits input.
- * @param {number} nowMs - nowMs input.
- */
 const renderRateLimits = (rateLimits: RecordValue, nowMs: number) =>
   [
     windowRow("five_hour", "5h", rateLimits, nowMs),
@@ -400,10 +301,6 @@ const renderRateLimits = (rateLimits: RecordValue, nowMs: number) =>
     spendRow(rateLimits, nowMs)
   ].filter(isRecord);
 
-/**
- * @param {RecordValue} addon - addon input.
- * @param {unknown} snapshot - snapshot input.
- */
 const renderSnapshot = (
   addon: RecordValue,
   snapshot: unknown
@@ -455,9 +352,6 @@ const renderSnapshot = (
     });
 };
 
-/**
- * @param {string} script - script input.
- */
 const scriptPath = (script: string) => {
   const home = homedir();
   if (script === "~") {
@@ -471,7 +365,6 @@ const scriptPath = (script: string) => {
     : fileURLToPath(new URL(expanded, import.meta.url));
 };
 
-/** @type {import("./statusline/types.ts").UsageRuntime["requestJson"]} */
 const requestJson: import("./statusline/types.ts").UsageRuntime["requestJson"] =
   async (url, headers, fetchFunction, onUsageError) => {
     const controller = new AbortController();
@@ -504,9 +397,6 @@ const requestJson: import("./statusline/types.ts").UsageRuntime["requestJson"] =
         return { status: response.status };
       }
       try {
-        /**
-         * @type {unknown}
-         */
         const payload: unknown = await response.json();
         if (!isRecord(payload)) {
           onUsageError?.();
@@ -527,18 +417,11 @@ const requestJson: import("./statusline/types.ts").UsageRuntime["requestJson"] =
 const usageRuntime = { withUsageCache, requestJson };
 
 const importAddonModule = async (script: string) => {
-  /**
-   * @type {unknown}
-   */
   const module: unknown = await import(pathToFileURL(scriptPath(script)).href);
   if (!isRecord(module) || typeof module.fetchUsage !== "function") {
     return null;
   }
   const { fetchUsage } = module;
-  /**
-   * @param {RecordValue} input - Provider request.
-   * @returns {unknown} Provider result.
-   */
   return (input: RecordValue): unknown =>
     Reflect.apply(fetchUsage, module, [input, usageRuntime]);
 };
@@ -600,9 +483,6 @@ const refreshAddons = async (nativeUsage: boolean) => {
   );
 };
 
-/**
- * @param {RecordValue} input - input input.
- */
 const renderContext = (input: RecordValue) => {
   const context = record(input.context_window);
   const value = Number(context.used_percentage);
@@ -642,7 +522,6 @@ const renderHeader = (input: RecordValue, branch: string) => {
   ].join(SEPARATOR);
 };
 
-/** A session's cost so far, for the header. */
 const costText = (input: RecordValue) => {
   const dollars = Number(truthyOr(record(input.cost).total_cost_usd, 0));
   return dollars > 0 ? `$${dollars.toFixed(2)}` : "";
@@ -659,9 +538,6 @@ const durationText = (input: RecordValue) => {
   return `${DIM}${text}${RESET}`;
 };
 
-/**
- * @param {RecordValue} input - Status input.
- */
 const renderTokens = (input: RecordValue) => {
   const context = record(input.context_window);
   const usage = record(context.current_usage);
@@ -802,9 +678,6 @@ const renderStatusline = (
 };
 
 const readProviderAddons = async (): Promise<ProviderAddon[]> => {
-  /**
-   * @type {unknown}
-   */
   let registry: unknown;
   try {
     registry = JSON.parse(
@@ -847,9 +720,6 @@ const readProviderAddons = async (): Promise<ProviderAddon[]> => {
 
 const main = async () => {
   try {
-    /**
-     * @type {unknown}
-     */
     const parsed: unknown = JSON.parse(readFileSync(0, "utf-8"));
     const input = record(parsed);
     const deadline = performance.now() + responseBudgetMs;

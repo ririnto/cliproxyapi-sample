@@ -8,17 +8,9 @@ import timers from "node:timers/promises";
 import { recoverLockedUsage } from "./rollback-recovery.ts";
 import type { Metric, Snapshot, UsageOptions, UsageRuntime } from "./types.ts";
 
-/**
- * @param {unknown} value - Candidate object.
- * @returns {value is Record<string, unknown>} Whether the value has fields.
- */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
-/**
- * @param {unknown} value - Candidate timestamp or metric.
- * @returns {value is number} Whether the value is finite.
- */
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
@@ -34,10 +26,6 @@ const CONTENTION_RETRY_MS = 100;
 export const CODEX_CONTENTION_WAIT_MS = 120_000;
 const CODEX_CONTENTION_RETRY_MS = 250;
 
-/**
- * @param {unknown} value - Untrusted metric.
- * @returns {value is Metric} A normalized metric.
- */
 const isMetric = (value: unknown): value is Metric => {
   if (
     !isRecord(value) ||
@@ -69,10 +57,6 @@ const isMetric = (value: unknown): value is Metric => {
     }
   }
 };
-/**
- * @param {unknown} value - Persisted snapshot.
- * @returns {value is Snapshot} A normalized snapshot.
- */
 const isSnapshot = (value: unknown): value is Snapshot =>
   isRecord(value) &&
   Array.isArray(value.groups) &&
@@ -86,9 +70,6 @@ const isSnapshot = (value: unknown): value is Snapshot =>
       group.metrics.every(isMetric)
   );
 
-/**
- * @param {unknown} value - Current timestamp.
- */
 const nowValue = (value: unknown) => {
   const time = value instanceof Date ? value.getTime() : value;
   return isFiniteNumber(time) ? time : Date.now();
@@ -106,10 +87,6 @@ const adjustedSnapshot = (snapshot: Snapshot, elapsed: number): Snapshot => ({
   }))
 });
 
-/**
- * @param {string | null | undefined} value - Retry header.
- * @param {number} now - Current time.
- */
 const retryDelay = (value: string | null | undefined, now: number) => {
   if (value === undefined || value === null || value === "") {
     return 0;
@@ -134,9 +111,6 @@ const schema = `
   ) STRICT
 `;
 
-/**
- * @param {DatabaseSync} db - Shared usage database opened for a claim.
- */
 const migrate = (db: DatabaseSync) => {
   const columns = db.prepare("PRAGMA table_info(usage)").all();
   if (!columns.some(({ name }) => name === "failures")) {
@@ -144,17 +118,12 @@ const migrate = (db: DatabaseSync) => {
   }
 };
 
-/** Milliseconds of backoff after consecutive failed refreshes, with jitter. */
 const failureDelay = (ttl: number, failures: number) => {
   const steps = Math.min(Math.max(0, failures - 1), MAX_FAILURE_BACKOFF_STEPS);
   const spread = 1 + (Math.random() * 2 - 1) * FAILURE_BACKOFF_JITTER;
   return ttl * 2 ** steps * spread;
 };
 
-/**
- * @param {DatabaseSync} db - Shared usage database.
- * @param {string} key - Hashed provider and query identity.
- */
 const readRow = (db: DatabaseSync, key: string) =>
   db
     .prepare(
@@ -162,11 +131,6 @@ const readRow = (db: DatabaseSync, key: string) =>
     )
     .get(key);
 
-/**
- * @param {ReturnType<typeof readRow>} row - Persisted usage row.
- * @param {number} now - Current cache time.
- * @returns {Snapshot | null} Usable cached snapshot.
- */
 const readSnapshot = (
   row: ReturnType<typeof readRow>,
   now: number,
@@ -340,12 +304,6 @@ const retryBusy = async <T extends { busy: boolean }>(
   return result;
 };
 
-/**
- * @param {UsageStore} store - Usage storage.
- * @param {string} key - Hashed provider and query identity.
- * @param {number} now - Current cache time.
- * @param {string} token - Candidate lease token.
- */
 const claimRefresh = (
   store: UsageStore,
   key: string,
@@ -404,14 +362,6 @@ const claimRefresh = (
   return { busy: false, claimed, row, waitingForLease };
 };
 
-/**
- * @param {UsageStore} store - Usage storage.
- * @param {string} key - Hashed provider and query identity.
- * @param {string} token - Active lease token.
- * @param {number} now - Timestamp of a successful sample.
- * @param {number} nextAttemptAt - Cache expiry or server retry deadline.
- * @param {Snapshot | null} snapshot - New normalized usage on success.
- */
 const finishRefresh = (
   store: UsageStore,
   key: string,

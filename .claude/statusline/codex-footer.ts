@@ -1,29 +1,14 @@
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
-/**
- * @param {unknown} value - Candidate JSON object.
- * @returns {value is Record<string, unknown>} Result.
- */
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
-/**
- * @param {unknown} value - Value to read as a JSON object.
- */
 export const record = (value: unknown) => (isRecord(value) ? value : {});
 
-/**
- * @param {unknown} value - Value to read as an array.
- * @returns {unknown[]} Result.
- */
 export const list = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : [];
 
-/**
- * @param {unknown} value - Candidate numeric value.
- * @returns {value is number} Whether the value is finite.
- */
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
@@ -31,14 +16,8 @@ const neutral = "#999999";
 
 const dim = "#84909C";
 
-/**
- * @param {unknown} value - Candidate numeric value.
- */
 const finite = (value: unknown) => (isFiniteNumber(value) ? value : null);
 
-/**
- * @param {unknown} value - Text from a status snapshot or addon.
- */
 export const display = (value: unknown) =>
   typeof value === "string"
     ? stripVTControlCharacters(value)
@@ -46,9 +25,6 @@ export const display = (value: unknown) =>
         .slice(0, 180)
     : "";
 
-/**
- * @param {number} value - Count to display.
- */
 const count = (value: number) => {
   if (value >= 1_000_000) {
     return `${Number((value / 1_000_000).toFixed(1))}M`;
@@ -58,9 +34,6 @@ const count = (value: number) => {
     : String(Number(value.toFixed(1)));
 };
 
-/**
- * @param {number} value - A provider's usage, read against the one beside it.
- */
 const preciseCount = (value: number) => {
   const [divisor, suffix] =
     value >= 1_000_000 ? ([1_000_000, "M"] as const) : ([1000, "k"] as const);
@@ -69,9 +42,6 @@ const preciseCount = (value: number) => {
     : String(Math.round(value));
 };
 
-/**
- * @param {number} minutes - Duration in minutes.
- */
 const duration = (minutes: number) => {
   const hours = Math.floor((minutes % 1440) / 60);
   if (minutes >= 1440) {
@@ -99,7 +69,6 @@ interface QuotaWindow {
 interface Metric {
   label: Span;
   value: Span;
-  /** Reset countdown text, empty when the metric has none. */
   reset: string;
   resetsAtMs: number | null;
   window: QuotaWindow | null;
@@ -107,7 +76,6 @@ interface Metric {
 interface ProviderRow {
   name: Span;
   metrics: Metric[];
-  /** Trailing note, such as the age of a cached reading. */
   note: Span | null;
   codexWindows: QuotaWindow[];
 }
@@ -119,12 +87,6 @@ export interface ProviderUpdate {
   fetchedAt: number | null;
 }
 
-/**
- * @param {string} value - Text to display.
- * @param {string} color - Foreground color.
- * @param {"bold" | "normal"} weight - Text weight.
- * @returns {Span} Result.
- */
 const colored = (
   value: string,
   color: string,
@@ -135,11 +97,6 @@ const colored = (
   children: [value]
 });
 
-/**
- * @param {string} value - Allowance or context to display.
- * @param {number} percent - Percentage of the total allowance remaining.
- * @returns {Span} Result.
- */
 const quota = (value: string, percent: number): Span => {
   if (percent < 10) {
     return colored(value, "#E990A9");
@@ -147,9 +104,6 @@ const quota = (value: string, percent: number): Span => {
   return colored(value, percent < 30 ? "#F2B590" : "#ABDFA7");
 };
 
-/**
- * @param {Record<string, unknown>} metric - Normalized provider metric.
- */
 const allowance = (metric: Record<string, unknown>) => {
   if (metric.type === "credit") {
     const remaining = finite(metric.remaining);
@@ -195,12 +149,6 @@ const allowance = (metric: Record<string, unknown>) => {
   return null;
 };
 
-/**
- * @param {unknown} rawGroup - Provider group received from a collector.
- * @param {string} name - Configured provider name.
- * @param {number} showAbove - Minimum percentage used.
- * @returns {ProviderRow[]} Result.
- */
 const renderGroup = (
   rawGroup: unknown,
   name: string,
@@ -283,9 +231,6 @@ export const renderProvider = (
 
 const graphemes = new Intl.Segmenter();
 
-/**
- * @param {Span[]} line - Styled footer row.
- */
 const preventSoftWrap = (line: Span[]) =>
   line.map((span) => {
     const value = typeof span === "string" ? span : span.children[0];
@@ -301,18 +246,12 @@ const preventSoftWrap = (line: Span[]) =>
 const tokenCount = (value: unknown) =>
   isFiniteNumber(value) && value > 0 ? count(value) : "";
 
-/**
- * @param {unknown} rawUsage - Thread context, tokens, and cost.
- */
 const usageItems = (rawUsage: unknown) => {
   const { context, total, cost } = record(rawUsage);
   const { used_percentage: used, context_window_size: size } = record(context);
   const percent = finite(used);
   const capacity = finite(size);
   const dollars = finite(record(cost).total_cost_usd);
-  /**
-   * @type {Span[][]}
-   */
   const items: Span[][] =
     dollars !== null && dollars > 0
       ? [[colored(`$${dollars.toFixed(2)}`, dim)]]
@@ -356,10 +295,6 @@ const usageItems = (rawUsage: unknown) => {
   return items;
 };
 
-/**
- * @param {unknown} account - Codex account snapshot.
- * @param {QuotaWindow[]} displayedWindows - Provider windows already shown.
- */
 const rateLimitItems = (account: unknown, displayedWindows: QuotaWindow[]) => {
   const now = Date.now() / 1000;
   return list(record(account).rate_limits)
@@ -414,9 +349,6 @@ const rateLimitItems = (account: unknown, displayedWindows: QuotaWindow[]) => {
     });
 };
 
-/**
- * @param {Span[]} row - Provider line.
- */
 const text = (span: Span) =>
   typeof span === "string" ? span : span.children[0];
 
@@ -431,11 +363,6 @@ const cells = (span: Span) => {
   return size;
 };
 
-/**
- * @param {Span} span - Text to pad.
- * @param {number} size - Cells to fill.
- * @param {"start" | "end"} align - The side the text starts from.
- */
 const pad = (span: Span, size: number, align: "start" | "end") => {
   const value = text(span);
   const gap = " ".repeat(Math.max(0, size - cells(span)));
@@ -445,7 +372,6 @@ const pad = (span: Span, size: number, align: "start" | "end") => {
     : colored(joined, span.props.color, span.props.weight);
 };
 
-/** The widest cells of each part, over the rows that share a column. */
 interface Column {
   name: number;
   metrics: { label: number; value: number; tail: number }[];
@@ -470,7 +396,6 @@ const columnOf = (rows: ProviderRow[]): Column => {
   return column;
 };
 
-/** A provider's own width before any padding. */
 const rowWidth = (row: ProviderRow) =>
   cells(row.name) +
   2 +
@@ -499,7 +424,6 @@ const resetText = (metric: Metric, now: number) => {
   return duration(Math.floor((metric.resetsAtMs - now) / 60_000));
 };
 
-/** A row drawn to its column's cells; the time of each metric ends at the right. */
 const drawRow = (row: ProviderRow, column: Column, now: number) => {
   const spans: Span[] = [pad(row.name, column.name, "start"), "  "];
   for (const [index, metric] of row.metrics.entries()) {
@@ -523,7 +447,6 @@ const drawRow = (row: ProviderRow, column: Column, now: number) => {
   return spans;
 };
 
-/** The thread's run state, left out while it is ready. */
 const runStateItems = (agent: unknown): Span[][] => {
   const state = display(record(agent).state);
   if (state === "" || state === "ready") {
@@ -539,7 +462,6 @@ const runStateItems = (agent: unknown): Span[][] => {
   ];
 };
 
-/** The account's own quotas, one row per quota family. */
 const nativeRowsOf = (account: unknown, displayedWindows: QuotaWindow[]) => {
   const rows: ProviderRow[] = [];
   for (const item of rateLimitItems(account, displayedWindows)) {
@@ -574,10 +496,6 @@ const maxNodes = 240;
 /** Codex shows two footer lines inline and up to four in fullscreen. */
 const maxProviderLines = 3;
 
-/**
- * @param {unknown} state - Codex statusline snapshot.
- * @param {ProviderUpdate[]} providers - Usage from installed addons.
- */
 export const renderFooter = (
   state: unknown,
   branch: string,
@@ -628,7 +546,6 @@ export const renderFooter = (
     account,
     addonRows.flatMap((row) => row.codexWindows)
   );
-  // Two providers share a line when both fit; the first rows go in first.
   const rows = [...nativeRows, ...addonRows];
   const pairs: { first: ProviderRow; second: ProviderRow | null }[] = [];
   for (let index = 0; index < rows.length; index += 1) {
