@@ -1,18 +1,22 @@
-# pstack model configuration for Claude Code
+# pstack models for Claude Code
+
+```text
 # defaults: 3
 # budget: large (xhigh)
+```
 
-Use this table for pstack Agent calls.
-Each entry is a Claude family alias followed by its effort.
-For example, `haiku xhigh` means `model: "haiku"` and `effort: "xhigh"`.
+## Choose a column
 
-Choose one column before dispatch.
-Use normal for a scoped change with a reproducible check.
-Choose harder when components interact, the expected behavior is unclear, or checks are expensive to run.
-For perf-issue, keep Sonnet on application-level CPU work and choose harder for specialized kernel optimization.
-A blank harder cell uses normal.
-Comma-separated panel entries each get one seat.
+Use `normal` for a scoped change with a reproducible check.
+Choose `harder` when components interact, the expected behavior is unclear, or checks are expensive to run.
+For `perf-issue`, use `normal` for application CPU work and `harder` for specialized kernel optimization.
+A blank `harder` cell uses `normal`.
+Each comma-separated alias gets one panel seat.
 The cross-judge pool supplies one judge only when the parent is from another vendor.
+
+## Role assignments
+
+Each entry pairs a Claude family alias with its effort.
 
 | role | normal | harder |
 | --- | --- | --- |

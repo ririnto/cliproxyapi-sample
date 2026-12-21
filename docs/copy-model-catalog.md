@@ -1,7 +1,9 @@
 # Copy the Codex model catalog generator
 
 Set `sample` to the absolute path of this checkout and work from the destination repository.
-Keep its provider settings, exclusions and reasoning levels.
+Keep its provider settings and [picker policy](../README.md#codex-선택기-정책).
+
+## Install the generator
 
 ```sh
 mkdir -p .codex
@@ -9,15 +11,16 @@ cp -i "$sample/.codex/generate-model-catalog.ts" "$sample/.codex/model-versions.
 ```
 
 Copy both files from the same revision.
-Use the [sample policy](../.codex/models.yaml) to check the structure of the destination's `.codex/models.yaml`.
-Keep one entry per slug and expand YAML aliases.
-When excluding an effort, choose a default that the model still supports.
+Compare the destination's `.codex/models.yaml` with the [sample policy](../.codex/models.yaml).
 
 Install Node.js, pnpm, `yaml` and Ultracite in the destination.
 The generator runs `pnpm exec ultracite fix` on the staged catalog.
 If Ultracite reports a missing linter configuration, configure the destination first using its own presets or the sample's [linter](../oxlint.config.ts) and [formatter](../oxfmt.config.ts) as references.
-Save the [official catalog](https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json) as `models.json` outside `.codex`.
-Use that same file for both commands because the generated catalog already omits excluded models.
+
+## Check the destination
+
+Use the [offline procedure](../README.md#오프라인-생성과-검사) to obtain `models.json`.
+If the destination has no package scripts for the catalog, run the generator directly.
 
 ```sh
 node .codex/generate-model-catalog.ts ./models.json

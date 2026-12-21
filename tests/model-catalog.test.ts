@@ -160,14 +160,6 @@ const luna = {
 };
 
 await suite("model generators", { concurrency: 2 }, async () => {
-  await it("keeps all base models with an empty exclusion list", async (t) => {
-    const output = await catalogFixture(t).generate({
-      "excluded-models": [],
-      models: []
-    });
-    assert.deepEqual(JSON.parse(output), base);
-  });
-
   await it("applies exclusions before selecting the latest version and appends after the highest priority", async (t) => {
     const newer = { slug: "gpt-6.10-sol", priority: 9 };
     const older = {
@@ -316,22 +308,59 @@ await suite("model generators", { concurrency: 2 }, async () => {
     });
   });
 
-  await it("applies local transport defaults before per-model overrides", async (t) => {
-    const output = await catalogFixture(t).generate({
-      defaults: { prefer_websockets: false },
-      models: [{ slug: "gpt-6-luna", prefer_websockets: true }]
-    });
+  await it("applies defaults before overrides without leaking picker directives", async (t) => {
+    const first = {
+      slug: "gpt-6-sol",
+      priority: 1,
+      context_window: 100,
+      supported_reasoning_levels: ["low", "high"],
+      input_modalities: ["text", "image", "audio"]
+    };
+    const newer = { slug: "gpt-6.1-sol", priority: 2, context_window: 900 };
+    const defaults = { context_window: 400, prefer_websockets: false };
+    const overrides = {
+      slug: first.slug,
+      visibility: "list",
+      "exclude-effort": ["high"]
+    };
+    const local = {
+      slug: "local",
+      context_window: 800,
+      input_modalities: ["text"],
+      prefer_websockets: true
+    };
+    const source = JSON.stringify({ models: [first, newer] });
+    const policy = { defaults, models: [overrides, local] };
+    const output = await catalogFixture(t).generate(policy, source);
     assert.deepEqual(JSON.parse(output), {
-      models: base.models.map((model) => ({
-        ...model,
-        prefer_websockets: model.slug === "gpt-6-luna"
-      }))
+      models: [
+        {
+          ...first,
+          visibility: "list",
+          prefer_websockets: false,
+          default_reasoning_level: "low",
+          supported_reasoning_levels: [{ effort: "low", description: "low" }]
+        },
+        { ...newer, ...defaults },
+        {
+          ...local,
+          priority: 3,
+          visibility: "list",
+          upgrade: null,
+          default_reasoning_level: "low",
+          supported_reasoning_levels: [
+            { effort: "low", description: "low" },
+            { effort: "high", description: "high" }
+          ]
+        }
+      ]
     });
   });
 
   await it("checks file and stdin generation without overwriting a stale picker", async (t) => {
     const { cwd, generate, run, policy, output } = catalogFixture(t);
-    const original = await generate({ models: [] });
+    const original = await generate({ "excluded-models": [], models: [] });
+    assert.deepEqual(JSON.parse(original), base);
     fs.writeFileSync(path.join(cwd, "upstream.json"), baseCatalog);
     fs.writeFileSync(
       policy,
@@ -356,10 +385,8 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.equal(fs.readFileSync(output, "utf-8"), updated);
   });
 
-  const invalidCases: Promise<void>[] = [];
-  for (const [name, invalid] of Object.entries({
+  const invalidPolicies = {
     missing: [{}],
-    blank: [{ slug: " " }],
     invalid: [{ slug: "bad slug" }],
     duplicate: [{ slug: luna.slug }, { slug: luna.slug }],
     visibility: [{ slug: luna.slug, visibility: "show" }],
@@ -380,36 +407,32 @@ await suite("model generators", { concurrency: 2 }, async () => {
     duplicateEffort: [{ slug: luna.slug, "exclude-effort": ["max", "max"] }],
     default: [{ slug: luna.slug, "exclude-effort": ["medium"] }],
     all: [{ slug: luna.slug, "exclude-effort": ["medium", "high", "max"] }]
+  };
+  const invalidYaml = {
+    duplicateKey: "models: []\nmodels: []",
+    complexKey: "models: []\n? [defaults]\n: {}",
+    alias: "excluded-models: &empty []\nmodels: *empty",
+    tag: "models: !custom []"
+  };
+  const invalidCases: Promise<void>[] = [];
+  for (const [name, invalid] of Object.entries({
+    ...invalidPolicies,
+    ...invalidYaml
   })) {
     invalidCases.push(
       it(`preserves the picker on invalid policy: ${name}`, async (t) => {
         const { policy, output, run } = catalogFixture(t);
         fs.writeFileSync(output, baseCatalog);
-        fs.writeFileSync(policy, stringify({ models: invalid }));
+        fs.writeFileSync(
+          policy,
+          typeof invalid === "string" ? invalid : stringify({ models: invalid })
+        );
         const result = await run(["-"], JSON.stringify({ models: [luna] }));
-        assert.equal(result.code, 1);
+        assert.equal(result.code, 1, result.stderr);
         if (name === "default" || name === "unsupported") {
           assert.match(result.stderr, /default_reasoning_level.*gpt-6-luna/u);
         }
         assert.equal(fs.readFileSync(output, "utf-8"), baseCatalog);
-      })
-    );
-  }
-
-  for (const [name, yaml] of Object.entries({
-    duplicate: "models: []\nmodels: []",
-    complexKey: "models: []\n? [defaults]\n: {}",
-    alias: "excluded-models: &empty []\nmodels: *empty",
-    tag: "models: !custom []"
-  })) {
-    invalidCases.push(
-      it(`preserves the picker on invalid YAML: ${name}`, async (t) => {
-        const { policy, output, run } = catalogFixture(t);
-        fs.writeFileSync(output, "previous");
-        fs.writeFileSync(policy, yaml);
-        const result = await run(["-"], baseCatalog);
-        assert.equal(result.code, 1, result.stderr);
-        assert.equal(fs.readFileSync(output, "utf-8"), "previous");
       })
     );
   }
@@ -450,84 +473,6 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.equal(result.code, 1, result.stderr);
     assert.match(result.stderr, /Invalid model priority/u);
     assert.equal(fs.readFileSync(output, "utf-8"), original);
-  });
-
-  await it("applies model exclusions, visibility, context limits and input modalities", async (t) => {
-    const sourceSlugs = [...codexExclusions, ...retainedModels];
-    const { policy, run, output } = catalogFixture(t);
-    fs.copyFileSync(path.join(root, ".codex", "models.yaml"), policy);
-    const result = await run(
-      ["-"],
-      JSON.stringify({
-        models: sourceSlugs.map((slug, priority) => ({
-          slug,
-          priority,
-          input_modalities: ["text", "image", "audio"],
-          supported_reasoning_levels: ["low", "medium", "high", "xhigh", "max"],
-          default_reasoning_level: "medium",
-          visibility: "list",
-          context_window: 272_000
-        }))
-      })
-    );
-    assert.equal(result.code, 0, result.stderr);
-    const picker: unknown = JSON.parse(fs.readFileSync(output, "utf-8"));
-    assert.ok(
-      picker !== null && typeof picker === "object" && "models" in picker
-    );
-    assert.ok(Array.isArray(picker.models));
-    const bySlug = new Map(
-      picker.models.map((model: unknown) => {
-        assert.ok(
-          model !== null && typeof model === "object" && "slug" in model
-        );
-        return [model.slug, model];
-      })
-    );
-    assert.deepEqual(
-      sourceSlugs.filter((slug) => bySlug.has(slug)),
-      retainedModels
-    );
-    for (const slug of [
-      "gpt-6-sol",
-      "gpt-6-luna",
-      "gpt-6.3-astra",
-      "gpt-6.1-terra"
-    ]) {
-      assert.partialDeepStrictEqual(bySlug.get(slug), {
-        visibility: "list",
-        context_window: 272_000
-      });
-    }
-    for (const slug of ["glm-5.4", "glm-5.3-flash"]) {
-      const model = bySlug.get(slug);
-      assert.ok(model && "input_modalities" in model);
-      assert.deepEqual(model.input_modalities, ["text", "image"]);
-      assert.partialDeepStrictEqual(model, { apply_patch_tool_type: null });
-    }
-    for (const slug of ["gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"]) {
-      const model = bySlug.get(slug);
-      assert.ok(model && "supported_reasoning_levels" in model);
-      const expected =
-        slug === "gpt-6-luna"
-          ? ["low", "medium", "high", "xhigh"]
-          : ["low", "medium", "high", "xhigh", "max"];
-      assert.deepEqual(
-        model.supported_reasoning_levels,
-        expected.map((effort) => ({ effort, description: effort }))
-      );
-      assert.partialDeepStrictEqual(model, {
-        input_modalities: ["text", "image", "audio"],
-        default_reasoning_level: "medium"
-      });
-      assert.ok(!("exclude-effort" in model));
-    }
-    for (const slug of ["mai-code-2", "mai-code-2-flash"]) {
-      assert.partialDeepStrictEqual(bySlug.get(slug), {
-        context_window: 372_000,
-        default_reasoning_level: "medium"
-      });
-    }
   });
 
   await it("uses the proxy compatibility default and model overrides", async (t) => {

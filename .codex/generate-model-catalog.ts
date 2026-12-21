@@ -29,7 +29,10 @@ const fetchSource = async (url: string) => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-type CatalogModel = Record<string, unknown> & { slug: string };
+type CatalogModel = Record<string, unknown> & {
+  slug: string;
+  supported_reasoning_levels?: ReturnType<typeof readLevels>;
+};
 
 const identifier = (value: unknown, field: string) => {
   if (typeof value !== "string" || !/^[\w.-]+(?:\/[\w.-]+)*$/u.test(value)) {
@@ -154,9 +157,6 @@ const checkMetadata = (model: Record<string, unknown>) => {
   if (model.default_reasoning_level !== undefined) {
     effortName(model.default_reasoning_level);
   }
-  if (model.supported_reasoning_levels !== undefined) {
-    readLevels(model.supported_reasoning_levels);
-  }
 };
 
 const readPriority = (priority: unknown) => {
@@ -171,19 +171,26 @@ const readPriority = (priority: unknown) => {
   return priority;
 };
 
-const parseModels = (value: unknown): CatalogModel[] => {
-  if (!isRecord(value) || !Array.isArray(value.models)) {
+const indexModels = (value: Record<string, unknown>) => {
+  if (!Array.isArray(value.models)) {
     throw new TypeError("Model catalog requires a models array");
   }
-  const models = value.models.map((model: unknown) => {
+  const models = new Map<string, CatalogModel>();
+  for (const model of value.models) {
     if (!isRecord(model)) {
       throw new TypeError("Invalid model entry");
     }
     const slug = identifier(model.slug, "model slug");
     checkMetadata(model);
-    return { ...model, slug };
-  });
-  if (new Set(models.map(({ slug }) => slug)).size !== models.length) {
+    const entry: CatalogModel = { ...model, slug };
+    if (model.supported_reasoning_levels !== undefined) {
+      entry.supported_reasoning_levels = readLevels(
+        model.supported_reasoning_levels
+      );
+    }
+    models.set(slug, entry);
+  }
+  if (models.size !== value.models.length) {
     throw new Error("Duplicate model slug");
   }
   return models;
@@ -194,15 +201,13 @@ const resolveLevels = (
   excluded: unknown,
   descriptions: ReadonlyMap<string, string>
 ) => {
-  const levels = model.supported_reasoning_levels;
-  if (
-    levels === undefined &&
-    excluded === undefined &&
-    model.default_reasoning_level === undefined
-  ) {
+  const supported = model.supported_reasoning_levels;
+  if (!supported) {
+    if (excluded !== undefined || model.default_reasoning_level !== undefined) {
+      throw new TypeError("Expected nonempty supported_reasoning_levels");
+    }
     return model;
   }
-  const supported = readLevels(levels);
   const removed = new Set(
     uniqueList(excluded === undefined ? [] : excluded, "exclude-effort")
   );
@@ -261,7 +266,7 @@ const policyFields = new Set([
 
 const checkPolicy = (
   config: Record<string, unknown>,
-  overrides: CatalogModel[]
+  overrides: Iterable<CatalogModel>
 ) => {
   for (const key of Object.keys(config)) {
     if (!["defaults", "excluded-models", "models"].includes(key)) {
@@ -301,73 +306,68 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
     );
   }
   checkMetadata(defaults);
-  const overrides = parseModels(config);
-  checkPolicy(config, overrides);
-  const bySlug = new Map(overrides.map((model) => [model.slug, model]));
-  const upstream = parseModels(source);
-  const [template] = upstream;
-  if (upstream.length === 0) {
+  const overrides = indexModels(config);
+  checkPolicy(config, overrides.values());
+  const upstream = indexModels(source);
+  const template = upstream.values().next().value;
+  if (!template) {
     throw new Error("Official Codex catalog requires at least one model");
   }
-  const slugs = new Set(upstream.map(({ slug }) => slug));
   const excluded = new Set(uniqueList(excludedModels, "excluded-models"));
   for (const slug of excluded) {
-    if (!slugs.has(slug)) {
+    if (!upstream.has(slug)) {
       throw new Error(`Unknown base model in excluded-models: ${slug}`);
     }
   }
   const descriptions = new Map<string, string>();
   let priority = 0;
-  for (const model of upstream) {
+  for (const model of upstream.values()) {
     priority = Math.max(priority, readPriority(model.priority));
     if ("exclude-effort" in model || "exclude_effort" in model) {
       throw new Error("exclude-effort belongs in the local policy");
     }
-    if (model.supported_reasoning_levels !== undefined) {
-      for (const level of readLevels(model.supported_reasoning_levels)) {
-        if ("description" in level && !descriptions.has(level.effort)) {
-          descriptions.set(level.effort, level.description);
-        }
+    for (const level of model.supported_reasoning_levels ?? []) {
+      if ("description" in level && !descriptions.has(level.effort)) {
+        descriptions.set(level.effort, level.description);
       }
     }
   }
-  const models = [
-    ...upstream,
-    ...overrides
-      .filter(({ slug }) => !slugs.has(slug))
-      .map(({ slug }, index) => ({
+  for (const slug of overrides.keys()) {
+    if (!upstream.has(slug)) {
+      priority = readPriority(priority + 1);
+      upstream.set(slug, {
         ...template,
         slug,
-        priority: readPriority(priority + index + 1),
+        priority,
         upgrade: null,
         visibility: "list"
-      }))
-  ]
-    .map((base: CatalogModel) => {
-      const { "exclude-effort": removed, ...fields }: Record<string, unknown> =
-        bySlug.get(base.slug) ?? {};
-      const cap = defaults.context_window;
-      const model: CatalogModel = {
-        ...base,
-        ...defaults,
-        ...(typeof cap === "number" && {
-          context_window: Math.min(
-            typeof base.context_window === "number" ? base.context_window : cap,
-            cap
-          )
-        }),
-        ...fields
-      };
-      if (
-        typeof model.context_window === "number" &&
-        typeof model.max_context_window === "number" &&
-        model.context_window > model.max_context_window
-      ) {
-        throw new Error(`Context exceeds max_context_window for ${model.slug}`);
-      }
-      return resolveLevels(model, removed, descriptions);
-    })
-    .filter(({ slug }) => !excluded.has(slug));
+      });
+    }
+  }
+  const models = Array.from(upstream.values(), (base) => {
+    const { "exclude-effort": removed, ...fields }: Record<string, unknown> =
+      overrides.get(base.slug) ?? {};
+    const cap = defaults.context_window;
+    const model: CatalogModel = {
+      ...base,
+      ...defaults,
+      ...(typeof cap === "number" && {
+        context_window: Math.min(
+          typeof base.context_window === "number" ? base.context_window : cap,
+          cap
+        )
+      }),
+      ...fields
+    };
+    if (
+      typeof model.context_window === "number" &&
+      typeof model.max_context_window === "number" &&
+      model.context_window > model.max_context_window
+    ) {
+      throw new Error(`Context exceeds max_context_window for ${model.slug}`);
+    }
+    return resolveLevels(model, removed, descriptions);
+  }).filter(({ slug }) => !excluded.has(slug));
   const { older } = selectModelVersions(models);
   return {
     ...source,
@@ -377,7 +377,7 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
         model.upgrade !== undefined &&
         !(isRecord(model.upgrade) && excluded.has(String(model.upgrade.model)));
       return (older.has(model.slug) || upgraded) &&
-        bySlug.get(model.slug)?.visibility === undefined
+        overrides.get(model.slug)?.visibility === undefined
         ? { ...model, visibility: "hide" }
         : model;
     })

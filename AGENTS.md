@@ -2,12 +2,15 @@
 
 Keep real keys and account files out of samples.
 Use an isolated proxy and mock providers unless the user authorizes live requests.
+Keep the `.template.md` suffix on the [user template](AGENTS.template.md) so Codex loads only checkout instructions here.
 
-For configuration changes, use the [generator table](README.md#개발-검증) to find the source and regeneration command.
+## Change configuration
+
+Use the [generator table](README.md#개발-검증) to find the source and regeneration command.
 For new picker entries or offline checks, follow the [picker policy](README.md#codex-선택기-정책).
 Review generated diffs for unrelated upstream changes.
 
-Run `pnpm pre-push` before handing off changes.
-For Copilot payload changes, install `cliproxyapi` and confirm the proxy tests ran instead of skipping.
+## Check changes
 
-Keep the `.template.md` suffix on the [user template](AGENTS.template.md) so Codex reads only checkout instructions here.
+Run `pnpm pre-push` before handoff.
+For Copilot payload changes, confirm the [local proxy checks](README.md#로컬-검사와-ci) ran without skips.
