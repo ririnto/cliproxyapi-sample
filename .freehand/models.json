@@ -52,15 +52,6 @@
         "output": 0.0000006
       }
     },
-    "gemini-helium": {
-      "display_name": "Gemini Helium",
-      "pricing": {
-        "input": 0.0000015,
-        "cached_input": 0.000000075,
-        "cache_write": 0.0000015,
-        "output": 0.0000075
-      }
-    },
     "gemini-4-neon": {
       "display_name": "Gemini 4 Neon",
       "pricing": {
@@ -68,6 +59,15 @@
         "cached_input": 0.00000015,
         "cache_write": 0.000003,
         "output": 0.000015
+      }
+    },
+    "gemini-helium": {
+      "display_name": "Gemini Helium",
+      "pricing": {
+        "input": 0.0000015,
+        "cached_input": 0.000000075,
+        "cache_write": 0.0000015,
+        "output": 0.0000075
       }
     },
     "glm-5.3-flash": {

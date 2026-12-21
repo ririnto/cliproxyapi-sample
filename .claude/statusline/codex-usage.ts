@@ -12,28 +12,14 @@ import type {
 
 const USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is JsonRecord} Whether the value has the required shape.
- */
 const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is number} Whether the value has the required shape.
- */
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/**
- * @param {string} filePath - Auth file.
- */
 const readJson = async (filePath: string) => {
   try {
-    /**
-     * @type {unknown}
-     */
     const value: unknown = JSON.parse(await readFile(filePath, "utf-8"));
     return isRecord(value) ? value : null;
   } catch {
@@ -44,20 +30,11 @@ const readJson = async (filePath: string) => {
   }
 };
 
-/**
- * @param {unknown} value - Seconds.
- */
 const secondsToMs = (value: unknown) =>
   isFiniteNumber(value) && value > 0
     ? Math.max(0, Math.trunc(value * 1000))
     : 0;
 
-/**
- * @param {string} label - Window.
- * @param {unknown} percentage - Usage.
- * @param {number} resetsInMs - Delay.
- * @returns {Metric | undefined} Metric.
- */
 const percentageMetric = (
   label: string,
   percentage: unknown,
@@ -72,9 +49,6 @@ const percentageMetric = (
       }
     : undefined;
 
-/**
- * @param {unknown} data - Untrusted auth.
- */
 const readChatgptAuth = (data: unknown) => {
   const tokens = isRecord(data) ? data.tokens : undefined;
   return isRecord(tokens) &&
@@ -88,9 +62,6 @@ const readChatgptAuth = (data: unknown) => {
     : undefined;
 };
 
-/**
- * @param {unknown} data - Untrusted auth.
- */
 const readOpenCodeOpenAiAuth = (data: unknown) => {
   const tokens = isRecord(data) ? data.openai : undefined;
   return isRecord(tokens) &&
@@ -103,9 +74,6 @@ const readOpenCodeOpenAiAuth = (data: unknown) => {
     : undefined;
 };
 
-/**
- * @param {UsageOptions} options - Auth options.
- */
 const chatgptAuth = async (options: UsageOptions) => {
   const home = options.home ?? homedir();
   const codexHome = process.env.CODEX_HOME ?? "";
@@ -130,10 +98,6 @@ const chatgptAuth = async (options: UsageOptions) => {
   };
 };
 
-/**
- * @param {unknown} seconds - Window length.
- * @param {string} fallback - Default.
- */
 const windowLabel = (seconds: unknown, fallback: string) => {
   if (
     typeof seconds !== "number" ||
@@ -148,10 +112,6 @@ const windowLabel = (seconds: unknown, fallback: string) => {
   return seconds % 3600 === 0 ? `${seconds / 3600}h` : fallback;
 };
 
-/**
- * @param {unknown} window - Untrusted window.
- * @param {string} fallback - Default label.
- */
 const chatgptWindow = (window: unknown, fallback: string) =>
   isRecord(window)
     ? percentageMetric(
@@ -161,11 +121,6 @@ const chatgptWindow = (window: unknown, fallback: string) =>
       )
     : undefined;
 
-/**
- * @param {unknown} rateLimit - Untrusted limit.
- * @param {string} label - Label.
- * @param {Metric} [credit] - Credit.
- */
 const chatgptGroup = (rateLimit: unknown, label: string, credit?: Metric) => {
   const metrics = (
     isRecord(rateLimit)
@@ -181,10 +136,6 @@ const chatgptGroup = (rateLimit: unknown, label: string, credit?: Metric) => {
     : undefined;
 };
 
-/**
- * @param {unknown} credits - Untrusted balance.
- * @returns {Metric | undefined} Metric.
- */
 const chatgptCredit = (credits: unknown): Metric | undefined => {
   const creditBalance =
     isRecord(credits) && credits.has_credits === true
@@ -200,9 +151,6 @@ const chatgptCredit = (credits: unknown): Metric | undefined => {
     : undefined;
 };
 
-/**
- * @param {unknown} planType - Untrusted plan.
- */
 const chatgptPlanLabel = (planType: unknown) => {
   if (
     typeof planType !== "string" ||
@@ -213,11 +161,6 @@ const chatgptPlanLabel = (planType: unknown) => {
   return planType.charAt(0).toUpperCase() + planType.slice(1);
 };
 
-/**
- * @param {{ token: string, accountId: string }} selected - Auth.
- * @param {UsageOptions} options - Options.
- * @param {UsageRuntime["requestJson"]} requestJson - Host HTTP transport.
- */
 const usageSnapshot = async (
   selected: { token: string; accountId: string },
   options: UsageOptions,
@@ -273,10 +216,6 @@ const usageSnapshot = async (
   return groups.length ? { groups } : undefined;
 };
 
-/**
- * @param {Snapshot} snapshot - Cached or freshly fetched usage.
- * @returns {Snapshot} Snapshot with legacy quota metadata restored.
- */
 const preserveNativeQuotaDeduplication = (snapshot: Snapshot): Snapshot => {
   const groups = snapshot.groups.map((group) => {
     if (
@@ -303,11 +242,6 @@ const preserveNativeQuotaDeduplication = (snapshot: Snapshot): Snapshot => {
   return { ...snapshot, groups };
 };
 
-/**
- * @param {UsageOptions} options - Lookup options.
- * @param {UsageRuntime} runtime - Host-provided usage helpers.
- * @returns {Promise<Snapshot | null>} Usage snapshot.
- */
 export const fetchUsage = async (
   options: UsageOptions,
   { withUsageCache, requestJson }: UsageRuntime

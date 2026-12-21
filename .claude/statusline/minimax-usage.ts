@@ -1,24 +1,12 @@
 const USAGE_URL =
   "https://api.minimax.io/v1/api/openplatform/coding_plan/remains";
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is import("./types.ts").JsonRecord} Whether the value has the required shape.
- */
 const isRecord = (value: unknown): value is import("./types.ts").JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is number} Whether the value has the required shape.
- */
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/**
- * @param {(import("./types.ts").Metric | undefined)[]} metrics - Values.
- * @param {string} [label] - Tier label.
- */
 const snapshot = (
   metrics: (import("./types.ts").Metric | undefined)[],
   label?: string
@@ -56,9 +44,6 @@ const usageMetric = (
       }
     : undefined;
 
-/**
- * @param {import("./types.ts").JsonRecord} model - Valid model record.
- */
 const usageSnapshot = (model: import("./types.ts").JsonRecord) =>
   snapshot([
     usageMetric(
@@ -75,12 +60,6 @@ const usageSnapshot = (model: import("./types.ts").JsonRecord) =>
     )
   ]);
 
-/**
- * Fetch and normalize MiniMax coding plan usage.
- * @param {import("./types.ts").UsageOptions} options - Input value.
- * @returns {Promise<import("./types.ts").Snapshot|undefined>} Result.
- * @param {import("./types.ts").UsageRuntime["requestJson"]} requestJson - Host HTTP transport.
- */
 const fetchUsageUncached = async (
   options: import("./types.ts").UsageOptions,
   requestJson: import("./types.ts").UsageRuntime["requestJson"]
@@ -98,9 +77,6 @@ const fetchUsageUncached = async (
         options.onUsageError
       )
     : {};
-  /**
-   * @type {unknown[] | null}
-   */
   const entries: unknown[] | null =
     payload !== undefined &&
     isRecord(payload.base_resp) &&
@@ -117,10 +93,6 @@ const fetchUsageUncached = async (
   return model === undefined ? undefined : usageSnapshot(model);
 };
 
-/**
- * @param {import("./types.ts").UsageOptions} options - Lookup options.
- * @param {import("./types.ts").UsageRuntime} runtime - Host-provided usage helpers.
- */
 export const fetchUsage = async (
   options: import("./types.ts").UsageOptions,
   { withUsageCache, requestJson }: import("./types.ts").UsageRuntime

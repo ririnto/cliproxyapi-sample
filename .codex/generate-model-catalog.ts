@@ -5,6 +5,8 @@ import path from "node:path";
 
 import { parseDocument } from "yaml";
 
+import { selectModelVersions } from "./model-versions.ts";
+
 const root = path.resolve(import.meta.dirname, "..");
 const document = parseDocument(
   fs.readFileSync(new URL("models.yaml", import.meta.url), "utf-8"),
@@ -187,48 +189,6 @@ const parseModels = (value: unknown): CatalogModel[] => {
   return models;
 };
 
-const versionedLanePattern =
-  /^gpt-(?<version>[0-9]+(?:\.[0-9]+)*)-(?<lane>[A-Za-z]+)$/u;
-
-interface ModelVersion {
-  slug: string;
-  lane: string;
-  version: bigint[];
-}
-
-const isNewer: (candidate: ModelVersion, current: ModelVersion) => boolean = (
-  candidate,
-  current
-): boolean => {
-  for (
-    let index = 0;
-    index < Math.max(candidate.version.length, current.version.length);
-    index += 1
-  ) {
-    const part = candidate.version[index] ?? 0n;
-    const previous = current.version[index] ?? 0n;
-    if (part !== previous) {
-      return part > previous;
-    }
-  }
-  return false;
-};
-
-const modelVersions = (models: CatalogModel[]) => {
-  const versions = new Map<string, ModelVersion>();
-  for (const { slug } of models) {
-    const { lane, version } = versionedLanePattern.exec(slug)?.groups ?? {};
-    if (lane !== undefined && version !== undefined) {
-      versions.set(slug, {
-        slug,
-        lane,
-        version: version.split(".").map(BigInt)
-      });
-    }
-  }
-  return versions;
-};
-
 const resolveLevels = (
   model: CatalogModel,
   excluded: unknown,
@@ -408,26 +368,15 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
       return resolveLevels(model, removed, descriptions);
     })
     .filter(({ slug }) => !excluded.has(slug));
-  const versions = modelVersions(models);
-  const latestByLane = new Map<string, ModelVersion>();
-  for (const version of versions.values()) {
-    const current = latestByLane.get(version.lane);
-    if (!current || isNewer(version, current)) {
-      latestByLane.set(version.lane, version);
-    }
-  }
+  const { older } = selectModelVersions(models);
   return {
     ...source,
     models: models.map((model) => {
-      const version = versions.get(model.slug);
-      const older =
-        version !== undefined &&
-        latestByLane.get(version.lane)?.slug !== model.slug;
       const upgraded =
         model.upgrade !== null &&
         model.upgrade !== undefined &&
         !(isRecord(model.upgrade) && excluded.has(String(model.upgrade.model)));
-      return (older || upgraded) &&
+      return (older.has(model.slug) || upgraded) &&
         bySlug.get(model.slug)?.visibility === undefined
         ? { ...model, visibility: "hide" }
         : model;

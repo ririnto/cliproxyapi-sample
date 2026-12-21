@@ -199,13 +199,13 @@ enabled = true
 [plugins."stop-slop@sinon"]
 enabled = true
 
+[plugins."superpowers@superpowers-marketplace"]
+enabled = true
+
 [plugins."tlaplus@sinon"]
 enabled = true
 
 [plugins."workgraph@sinon"]
-enabled = true
-
-[plugins."superpowers@superpowers-marketplace"]
 enabled = true
 
 [shell_environment_policy.set]

@@ -45,6 +45,10 @@ const stage = (t: TestContext) => {
   t.after(() => {
     directory.remove();
   });
+  fs.cpSync(
+    path.join(root, ".codex/model-versions.ts"),
+    path.join(directory.path, ".codex/model-versions.ts")
+  );
   return directory.path;
 };
 
@@ -81,7 +85,10 @@ const proxyFixture = (t: TestContext) => {
   return cwd;
 };
 
-const generateProxy = async (cwd: string) =>
+const generateProxy = async (
+  cwd: string,
+  extra: { slug: string; visibility: string }[] = []
+) =>
   await runNode(
     cwd,
     [
@@ -91,9 +98,14 @@ const generateProxy = async (cwd: string) =>
       "-"
     ],
     JSON.stringify({
-      models: [...codexExclusions, ...retainedModels].map((slug) => ({
-        slug,
-        visibility: "list",
+      models: [
+        ...[...codexExclusions, ...retainedModels].map((slug) => ({
+          slug,
+          visibility: "list"
+        })),
+        ...extra
+      ].map((model) => ({
+        ...model,
         context_window: 272_000,
         max_context_window: 872_000
       }))
@@ -116,7 +128,7 @@ const checkRoute = async (
 };
 
 const catalogFixture = (t: TestContext) => {
-  const cwd = stage(t);
+  const cwd = path.join(stage(t), ".codex");
   const script = "generate-model-catalog.ts";
   const policy = path.join(cwd, "models.yaml");
   const output = path.join(cwd, "model_catalog.json");
@@ -534,6 +546,35 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.ok(isSeq(zai));
     assert.equal(zai.getIn([0, "is-compat"]), true);
     assert.equal(zai.getIn([1, "is-compat"]), false);
+  });
+
+  await it("selects the latest listed version per family for Codex OAuth", async (t) => {
+    const versions = [
+      { slug: "gpt-6.9-test", visibility: "list" },
+      { slug: "gpt-6.10-test", visibility: "list" },
+      { slug: "gpt-6.10.0-test", visibility: "list" },
+      { slug: "gpt-7-test", visibility: "hide" }
+    ];
+    const cwd = proxyFixture(t);
+    const { code, stderr } = await generateProxy(cwd, versions);
+    assert.equal(code, 0, stderr);
+    const file = path.join(cwd, "config.example.yaml");
+    const settings = parseDocument(fs.readFileSync(file, "utf-8")).getIn([
+      "oauth",
+      "settings",
+      "codex"
+    ]);
+    assert.ok(isSeq(settings));
+    const names = settings.items.map((row) => {
+      assert.ok(isMap(row));
+      return row.get("name");
+    });
+    assert.deepEqual(
+      names.filter(
+        (name) => typeof name === "string" && name.endsWith("-test")
+      ),
+      ["gpt-6.10-test"]
+    );
   });
 
   await it("generates OAuth exclusions, context limits and explainable routes", async (t) => {

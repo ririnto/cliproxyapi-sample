@@ -3,10 +3,6 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
-/**
- * @param {unknown} value - Numeric input.
- * @returns {value is number} Finite number.
- */
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
@@ -22,16 +18,9 @@ const WINDOWS = [
   ["seven_day", "7d"]
 ];
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is import("./types.ts").JsonRecord} Record check.
- */
 const isRecord = (value: unknown): value is import("./types.ts").JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * @param {string} message - Redacted message.
- */
 const debug = (message: string) => {
   if (
     process.env.STATUSLINE_DEBUG !== undefined &&
@@ -41,17 +30,10 @@ const debug = (message: string) => {
   }
 };
 
-/**
- * @param {string} text - JSON document.
- * @returns {Record<string,unknown>|undefined|null} Valid result or absence.
- */
 const parseRecord = (
   text: string
 ): Record<string, unknown> | undefined | null => {
   try {
-    /**
-     * @type {unknown}
-     */
     const value: unknown = JSON.parse(text);
     return isRecord(value) ? value : undefined;
   } catch {
@@ -60,9 +42,6 @@ const parseRecord = (
   return null;
 };
 
-/**
- * @param {unknown} value - Timestamp.
- */
 const nowValue = (value: unknown) => {
   if (value instanceof Date) {
     return value.getTime();
@@ -70,20 +49,10 @@ const nowValue = (value: unknown) => {
   return isFiniteNumber(value) ? value : Date.now();
 };
 
-/**
- * @param {unknown} store - Credential document.
- * @param {number} now - Current time.
- */
-/**
- * @param {unknown} value - OAuth payload.
- * @returns {value is Record<string, unknown> & {accessToken: string}} Valid token-bearing record.
- */
 const hasAccessToken = (
   value: unknown
 ): value is Record<string, unknown> & { accessToken: string } =>
   isRecord(value) && typeof value.accessToken === "string";
-/** @param {unknown} store - Credential document.
- * @param {number} now - Current time. */
 const validOauth = (store: unknown, now: number) => {
   const oauth = isRecord(store) ? store.claudeAiOauth : undefined;
   return hasAccessToken(oauth) &&
@@ -95,13 +64,6 @@ const validOauth = (store: unknown, now: number) => {
     : undefined;
 };
 
-/**
- * @param {import("./types.ts").UsageOptions} options - Lookup options.
- * @param {string} configDir - Configuration directory.
- * @param {string} home - Home directory.
- * @param {number} now - Current time.
- * @returns {(Record<string,unknown>&{accessToken:string})|undefined|null} Valid result or absence.
- */
 const keychainOauth = (
   options: import("./types.ts").UsageOptions,
   configDir: string,
@@ -137,11 +99,6 @@ const keychainOauth = (
   return null;
 };
 
-/**
- * @param {import("./types.ts").UsageOptions} options - Lookup options.
- * @param {number} now - Current time.
- * @returns {Promise<(Record<string,unknown>&{accessToken:string})|undefined|null>} Valid result or absence.
- */
 const nativeOauth = async (
   options: import("./types.ts").UsageOptions,
   now: number
@@ -175,9 +132,6 @@ const nativeOauth = async (
   return null;
 };
 
-/**
- * @param {Record<string, unknown>} oauth - Credential metadata.
- */
 const groupLabel = (oauth: Record<string, unknown>) => {
   const plan =
     PLAN_LABELS.get(
@@ -191,12 +145,6 @@ const groupLabel = (oauth: Record<string, unknown>) => {
   return plan === "" ? "Claude" : `Claude (${plan})`;
 };
 
-/**
- * @param {unknown} window - Usage payload.
- * @param {string} label - Display label.
- * @param {number} now - Current time.
- * @returns {import("./types.ts").Metric | undefined} Valid metric.
- */
 const windowMetric = (
   window: unknown,
   label: string,
@@ -220,9 +168,6 @@ const windowMetric = (
     : undefined;
 };
 
-/**
- * @param {Record<string, unknown>} wallet - Wallet payload.
- */
 const walletRemaining = (wallet: Record<string, unknown>) => {
   if (Object.hasOwn(wallet, "remaining_dollars")) {
     return wallet.remaining_dollars;
@@ -235,11 +180,6 @@ const walletRemaining = (wallet: Record<string, unknown>) => {
     : Number.NaN;
 };
 
-/**
- * @param {unknown} wallet - Wallet payload.
- * @param {number} now - Current time.
- * @returns {import("./types.ts").Metric | undefined} Valid credit.
- */
 const creditMetric = (
   wallet: unknown,
   now: number
@@ -264,10 +204,6 @@ const creditMetric = (
     : undefined;
 };
 
-/**
- * @param {unknown} budget - Budget payload.
- * @returns {import("./types.ts").Metric | undefined} Valid budget.
- */
 const budgetMetric = (
   budget: unknown
 ): import("./types.ts").Metric | undefined => {
@@ -294,11 +230,6 @@ const budgetMetric = (
     : undefined;
 };
 
-/**
- * @param {Record<string, unknown>} payload - Usage payload.
- * @param {Record<string, unknown>} oauth - Credential metadata.
- * @param {number} now - Current time.
- */
 const usageSnapshot = (
   payload: Record<string, unknown>,
   oauth: Record<string, unknown>,
@@ -314,12 +245,6 @@ const usageSnapshot = (
     : undefined;
 };
 
-/**
- * @param {Record<string, unknown> & {accessToken: string}} oauth - Validated credential.
- * @param {import("./types.ts").UsageOptions} options - Fetch options.
- * @param {number} now - Current time.
- * @returns {Promise<import("./types.ts").Snapshot|undefined|null>} Valid result or absence.
- */
 const fetchSnapshot = async (
   oauth: Record<string, unknown> & { accessToken: string },
   options: import("./types.ts").UsageOptions,
@@ -341,9 +266,6 @@ const fetchSnapshot = async (
       response.status >= 200 &&
       response.status < 300
     ) {
-      /**
-       * @type {unknown}
-       */
       const payload: unknown = await response.json();
       if (
         isRecord(payload) &&
@@ -364,10 +286,6 @@ const fetchSnapshot = async (
   return null;
 };
 
-/**
- * @param {import("./types.ts").UsageOptions} options - Lookup options.
- * @param {Pick<import("./types.ts").UsageRuntime, "withUsageCache">} runtime - Host-provided usage helpers.
- */
 export const fetchUsage = async (
   options: import("./types.ts").UsageOptions,
   { withUsageCache }: Pick<import("./types.ts").UsageRuntime, "withUsageCache">

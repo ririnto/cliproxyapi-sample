@@ -11,23 +11,12 @@ import type {
 
 const BUDGET_URL = "https://api.mistral.ai/v1/billing/budget";
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is JsonRecord} Whether the value has the required shape.
- */
 const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * @param {unknown} value - Value to validate.
- * @returns {value is number} Whether the value has the required shape.
- */
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/**
- * @param {unknown} value - Current timestamp or Date.
- */
 const nowValue = (value: unknown) => {
   if (value instanceof Date) {
     return value.getTime();
@@ -35,13 +24,6 @@ const nowValue = (value: unknown) => {
   return isFiniteNumber(value) ? value : Date.now();
 };
 
-/**
- * @param {string} url - Input value.
- * @param {Record<string, string>} headers - Input value.
- * @param {Fetch} fetchFunction - Input value.
- * @param {(() => void) | undefined} onUsageError - Input value.
- * @returns {Promise<JsonRecord | null>} Validated record.
- */
 const requestJson = async (
   url: string,
   headers: Record<string, string>,
@@ -64,9 +46,6 @@ const requestJson = async (
     ) {
       if (response.status >= 200 && response.status < 300) {
         try {
-          /**
-           * @type {unknown}
-           */
           const payload: unknown = await response.json();
           if (isRecord(payload)) {
             return payload;
@@ -95,12 +74,6 @@ const requestJson = async (
   return null;
 };
 
-/**
- * @param {string} label - Budget label.
- * @param {unknown} budget - Untrusted provider budget.
- * @param {number} now - Current timestamp.
- * @returns {Metric | undefined} Normalized budget.
- */
 const budgetMetric = (
   label: string,
   budget: unknown,
@@ -123,11 +96,6 @@ const budgetMetric = (
     : undefined;
 };
 
-/**
- * Fetch and normalize the Mistral API and Vibe budgets.
- * @param {UsageOptions} [options] - Input value.
- * @returns {Promise<Snapshot | undefined>} Result.
- */
 const fetchUsageUncached = async (
   options: UsageOptions = {}
 ): Promise<Snapshot | undefined> => {
@@ -155,11 +123,6 @@ const fetchUsageUncached = async (
     : undefined;
 };
 
-/**
- * @param {UsageOptions} options - Lookup options.
- * @param {Pick<UsageRuntime, "withUsageCache">} runtime - Host-provided usage helpers.
- * @returns {Promise<Snapshot | null | undefined> | undefined} Usage when a credential is available.
- */
 export const fetchUsage = (
   options: UsageOptions,
   { withUsageCache }: Pick<UsageRuntime, "withUsageCache">
