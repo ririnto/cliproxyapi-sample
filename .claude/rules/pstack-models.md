@@ -8,7 +8,7 @@ For example, `haiku xhigh` means `model: "haiku"` and `effort: "xhigh"`.
 
 Choose one column before dispatch.
 Use normal for a scoped change with a reproducible check.
-Choose harder for changes spanning interacting components, unclear behavioral contracts, or an expensive verification cycle.
+Choose harder when components interact, the expected behavior is unclear, or checks are expensive to run.
 For perf-issue, keep Sonnet on application-level CPU work and choose harder for specialized kernel optimization.
 A blank harder cell uses normal.
 Comma-separated panel entries each get one seat.

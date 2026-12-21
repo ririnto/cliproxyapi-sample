@@ -1,5 +1,5 @@
 #!/usr/bin/env -S PATH=${HOME}/.local/bin:${HOME}/.asdf/shims:${HOME}/.asdf/bin:${HOME}/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH} python3
-"""Fetch and fast-forward repositories found under the current directory."""
+"""Sync Git repositories under a directory using fast-forward updates only."""
 
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ import tempfile
 import threading
 from collections import defaultdict
 from dataclasses import dataclass
-from itertools import groupby
 from pathlib import Path
 
 
@@ -84,10 +83,9 @@ def sync_repo(
             before = "none"
         if stop.is_set():
             return Result(repo, project, "FAILED", before, "", log)
-        print(f"[FETCH] {repo}", file=sys.stderr, flush=True)
+        print(f"Fetching updates for {repo}", file=sys.stderr, flush=True)
         if git("fetch", "--all", "--prune")[0] or stop.is_set():
             return Result(repo, project, "FAILED", before, "", log)
-        print(f"[PULL] {repo}", file=sys.stderr, flush=True)
         command = ("pull", "--ff-only")
         env = None
         if remotes == "origin" and not before_code and fetch_head:
@@ -116,7 +114,10 @@ def sync_repo(
                             command = ("merge", "--ff-only", "FETCH_HEAD")
                             env = dict(os.environ)
                             env.setdefault("GIT_REFLOG_ACTION", "pull --ff-only")
-        if stop.is_set() or git(*command, env=env)[0]:
+        if stop.is_set():
+            return Result(repo, project, "FAILED", before, "", log)
+        print(f"Updating {repo}", file=sys.stderr, flush=True)
+        if git(*command, env=env)[0]:
             return Result(repo, project, "FAILED", before, "", log)
         code, after = git("rev-parse", "--verify", "HEAD", capture=True)
         if code:
@@ -131,16 +132,58 @@ def sync_repo(
         )
 
 
+def report_results(results: list[Result]) -> int:
+    results.sort(key=lambda result: (result.project, result.repo))
+    by_project = defaultdict(list)
+    for result in results:
+        by_project[result.project].append(result)
+        detail = ""
+        if result.status == "UPDATED":
+            detail = f" ({result.before[:8]} -> {result.after[:8]})"
+        print(f"{result.repo}: {result.status}{detail}")
+        if result.status == "FAILED" and result.log.exists():
+            with result.log.open("r", encoding="utf-8", errors="replace") as log:
+                shutil.copyfileobj(log, sys.stdout)
+    failed = [result.repo for result in results if result.status == "FAILED"]
+    status = int(bool(failed))
+    if len(results) == 1:
+        return status
+
+    print("\nSync summary")
+    rows = list(by_project.items())
+    if len(rows) > 1:
+        rows.append(("All projects", results))
+    width = max(len("Project"), *(len(name) for name, _ in rows))
+    count_width = max(7, len(str(len(results))))
+    print(
+        f"{'Project':<{width}}  {'Total':>{count_width}}  {'Updated':>{count_width}}  "
+        f"{'Current':>{count_width}}  {'Skipped':>{count_width}}  {'Failed':>{count_width}}"
+    )
+    for project, group in rows:
+        print(
+            f"{project:<{width}}  {len(group):>{count_width}}  "
+            f"{sum(item.status == 'UPDATED' for item in group):>{count_width}}  "
+            f"{sum(item.status == 'UP-TO-DATE' for item in group):>{count_width}}  "
+            f"{sum(item.status.startswith('SKIPPED (') for item in group):>{count_width}}  "
+            f"{sum(item.status == 'FAILED' for item in group):>{count_width}}"
+        )
+    if failed:
+        print("\nFailed repositories")
+        print("\n".join(failed))
+    return status
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "root",
         nargs="?",
         default=".",
-        help="directory to search (default: current directory)",
+        help="search this directory for repositories (default: current directory)",
     )
     parser.add_argument(
-        "--jobs", help="maximum concurrent repositories (default: JOBS or CPU count)"
+        "--jobs",
+        help="sync up to this many repositories at once (default: JOBS or CPU count)",
     )
     args = parser.parse_args()
     jobs = (
@@ -149,14 +192,14 @@ def main() -> int:
         else os.environ.get("JOBS") or str(os.cpu_count() or 1)
     )
     if not jobs.isascii() or not jobs.isdigit() or jobs.startswith("0"):
-        parser.error("jobs must be a positive integer, such as 4")
+        parser.error("set --jobs or JOBS to a positive integer, such as 4")
     root = Path(args.root).expanduser().resolve()
     if not root.is_dir():
-        print(f"Cannot search directory: {root}", file=sys.stderr)
+        print(f"Not a directory: {root}", file=sys.stderr)
         return 1
     fd = shutil.which("fd") or shutil.which("fdfind")
     if fd is None:
-        print("Cannot find fd or fdfind on PATH", file=sys.stderr)
+        print("Install fd or fdfind and make sure it is on PATH.", file=sys.stderr)
         return 1
     try:
         found = subprocess.run(
@@ -167,14 +210,16 @@ def main() -> int:
             check=True,
         ).stdout
     except (OSError, subprocess.CalledProcessError) as exc:
-        print(f"Repository discovery failed: {exc}", file=sys.stderr)
+        print(f"Could not search {root} for repositories: {exc}", file=sys.stderr)
         return 1
     repos = sorted(
         os.path.dirname(os.fsdecode(path).rstrip("/")) or "."
         for path in found.split(b"\0")
         if path
     )
-    # Discovered paths are relative to the search root; Git subprocesses inherit it.
+    if not repos:
+        print(f"No Git repositories found under {root}.")
+        return 0
     os.chdir(root)
     os.environ["GIT_TERMINAL_PROMPT"] = "0"
     stop = threading.Event()
@@ -186,11 +231,13 @@ def main() -> int:
 
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         old_handlers[sig] = signal.signal(sig, interrupt)
-    print(
-        f"Syncing {len(repos)} repositories (up to {jobs} in parallel)",
-        file=sys.stderr,
-        flush=True,
-    )
+    if len(repos) > 1:
+        limit = min(int(jobs), len(repos))
+        print(
+            f"Syncing {len(repos)} repositories, up to {limit} at a time",
+            file=sys.stderr,
+            flush=True,
+        )
     results = []
     repo_locks = defaultdict(threading.Lock)
     repo_locks_guard = threading.Lock()
@@ -223,58 +270,24 @@ def main() -> int:
                         log.write_text(f"{exc}\n")
                         result = Result(repo, project, "FAILED", "", "", log)
                     results.append(result)
-                    print(
-                        f"[{completed}/{len(repos)}] {result.status} {repo}",
-                        file=sys.stderr,
-                        flush=True,
-                    )
+                    if len(repos) > 1:
+                        print(
+                            f"[{completed}/{len(repos)}] {repo}: {result.status}",
+                            file=sys.stderr,
+                            flush=True,
+                        )
             except KeyboardInterrupt:
                 stop.set()
                 for future in futures:
                     future.cancel()
-                print("Interrupted; stopping Git processes.", file=sys.stderr)
+                print("Sync interrupted. Stopping Git processes.", file=sys.stderr)
                 return 130
             finally:
                 executor.shutdown(wait=True, cancel_futures=True)
-            results.sort(key=lambda result: (result.project, result.repo))
-            rows = [
-                (project, list(group))
-                for project, group in groupby(results, key=lambda result: result.project)
-            ]
-            for project, group in rows:
-                print(f"## {project}")
-                for result in group:
-                    detail = (
-                        f" ({result.before[:8]}..{result.after[:8]})"
-                        if result.status == "UPDATED"
-                        else ""
-                    )
-                    print(f"{result.repo}: {result.status}{detail}")
-                    if result.status == "FAILED" and result.log.exists():
-                        with result.log.open(
-                            "r", encoding="utf-8", errors="replace"
-                        ) as log:
-                            shutil.copyfileobj(log, sys.stdout)
-            print("## SUMMARY")
-            rows.append(("All projects", results))
-            width = max(len("Project"), *(len(name) for name, _ in rows))
-            count_width = max(7, len(str(len(results))))
-            print(
-                f"{'Project':<{width}}  {'Total':>{count_width}}  {'Updated':>{count_width}}  {'Current':>{count_width}}  {'Skipped':>{count_width}}  {'Failed':>{count_width}}"
-            )
-            for project, group in rows:
-                print(
-                    f"{project:<{width}}  {len(group):>{count_width}}  {sum(item.status == 'UPDATED' for item in group):>{count_width}}  {sum(item.status == 'UP-TO-DATE' for item in group):>{count_width}}  {sum(item.status == 'SKIPPED (no origin)' for item in group):>{count_width}}  {sum(item.status == 'FAILED' for item in group):>{count_width}}"
-                )
-            failed = [result.repo for result in results if result.status == "FAILED"]
-            if failed:
-                print("## FAILED REPOSITORIES")
-                print("\n".join(failed))
-                return 1
+            return report_results(results)
     finally:
         for sig, handler in old_handlers.items():
             signal.signal(sig, handler)
-    return 0
 
 
 if __name__ == "__main__":

@@ -470,7 +470,8 @@ node --test tests/model-catalog.test.ts
 기여 시 [공통 개발 지침](.agents/engineering.md)을 참고한다.
 [package.json](package.json)에 지정된 Node.js와 pnpm을 사용한다.
 `git-sync` 테스트에는 uv, Python 3.11 이상, Git, `fd` 또는 `fdfind`가 필요하다.
-`poe check:test`는 임시 Git 저장소에서 [.local/bin/git-sync](.local/bin/git-sync)를 실행한다.
+`poe check:test`는 임시 Git 저장소에서 [git-sync](.local/bin/git-sync)를 실행한다.
+[update-plugins](.local/bin/update-plugins)는 임시 홈에서 모의 Claude와 Codex CLI로 검사한다.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -480,6 +481,6 @@ pnpm pre-push
 
 [CI](.github/workflows/checks.yml)는 `pnpm install --frozen-lockfile`과 `pnpm check`만 실행한다.
 `pnpm pre-push`는 `pnpm test`로 Node 테스트를 실행한 뒤 `pnpm check`를 실행한다.
-`git-sync` 테스트는 별도로 실행한다.
+두 Python 도구의 테스트는 별도로 실행한다.
 
 다른 저장소에서 재사용하려면 [Codex 카탈로그 생성기 복사](docs/copy-model-catalog.md)와 [Markdown 규칙 복사](docs/copy-markdown-rules.md)를 참고한다.
