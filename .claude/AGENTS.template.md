@@ -30,16 +30,27 @@ When authorized to write memory, review related entries and merge or update them
 Remove stale or duplicate content and retain distinct requirements.
 Within the host's storage permissions, keep project preferences in project memory and reusable preferences in user memory.
 
-## Publish changes
+## Commit and push
 
-Complete authorized GitHub work on owned repositories.
-Forks require separate authorization.
-Check the outgoing changes for personal or sensitive information before publishing.
+Leave changes uncommitted by default.
+Follow explicit Git requests as given.
+If the user asks only for a commit, stop after committing.
+
+Without explicit Git instructions, commit and push only in these cases:
+
+- You are working in a cloud environment.
+- You cannot proceed here and must continue in another environment.
+
+Complete authorized GitHub work on the user's repositories.
+Get separate authorization for forks.
+Before pushing, run available checks and review outgoing changes for personal or sensitive information.
 Never push directly to a protected branch.
 
-In Git repositories, always commit and push all changes made for the task so work can continue in another environment.
-If a local hook blocks the commit or push, use `--no-verify` when necessary to publish the work for further verification.
-Report which checks failed or were skipped so they can be rerun in that environment.
+A failed check alone does not justify a push.
+Use `--no-verify` only when a hook blocks a required handoff to another environment.
+Report failed or skipped checks and what to rerun.
+
+## Merge pull requests
 
 When opening a pull request, plan to delete its head branch after merge if no follow-up work or dependent pull request needs it.
 If the branch is still unneeded when you merge, use the per-PR deletion option, such as `gh pr merge --delete-branch`.
