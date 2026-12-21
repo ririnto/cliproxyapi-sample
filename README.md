@@ -235,7 +235,7 @@ MCP 서버만 추가할 때는 `config.json`의 `mcp_servers` 항목만 병합�
 freehand_dir="${FREEHAND_HOME:-$HOME/.freehand}"
 mkdir -p "$freehand_dir"
 cp -i .freehand/config.json .freehand/models.json .freehand/auth.json "$freehand_dir/"
-cp -i .freehand/AGENTS.template.md "$freehand_dir/AGENTS.md"
+cp -i AGENTS.template.md "$freehand_dir/AGENTS.md"
 freehand mcp list
 ```
 
@@ -261,15 +261,15 @@ Herdr가 `freehand` 에이전트 유형을 지원하면 상태를 판별할 수 
 
 ## 사용자 지침과 Cursor 규칙 설치
 
-저장소 루트에서 실행한다.
+Claude Code, Codex, [Freehand](#freehand-설정-설치)는 [사용자 지침](AGENTS.template.md)을 공유한다.
 대상에 로컬 지침이나 심볼릭 링크가 있다면 복사 전에 내용을 확인하고 보존할 항목을 병합한다.
 
 ```sh
 claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 codex_dir="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$claude_dir" "$codex_dir" "$HOME/.cursor/rules"
-cp -i .claude/AGENTS.template.md "$claude_dir/CLAUDE.md"
-cp -i .codex/AGENTS.template.md "$codex_dir/AGENTS.md"
+cp -i AGENTS.template.md "$claude_dir/CLAUDE.md"
+cp -i AGENTS.template.md "$codex_dir/AGENTS.md"
 cp -i .cursor/rules/pstack-models.mdc "$HOME/.cursor/rules/pstack-models.mdc"
 ```
 
@@ -474,12 +474,12 @@ node --test tests/model-catalog.test.ts
 
 ```sh
 pnpm install --frozen-lockfile
-node --test tests/*.test.ts
 uv run --locked poe check:test
 pnpm pre-push
 ```
 
 [CI](.github/workflows/checks.yml)는 `pnpm install --frozen-lockfile`과 `pnpm check`만 실행한다.
-Node 테스트와 `git-sync` 테스트는 로컬에서 별도로 실행한다.
+`pnpm pre-push`는 `pnpm test`로 Node 테스트를 실행한 뒤 `pnpm check`를 실행한다.
+`git-sync` 테스트는 별도로 실행한다.
 
 다른 저장소에서 재사용하려면 [Codex 카탈로그 생성기 복사](docs/copy-model-catalog.md)와 [Markdown 규칙 복사](docs/copy-markdown-rules.md)를 참고한다.
