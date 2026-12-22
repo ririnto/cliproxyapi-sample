@@ -220,15 +220,19 @@
           - claude-opus-4-7
           - claude-opus-4-8
           - claude-opus-5
+          - claude-opus-5-5
           - claude-sonnet-4-20250514
           - claude-sonnet-4-5-20250929
           - claude-sonnet-4-6
           - claude-sonnet-5
+          - claude-sonnet-5-5
         copilot:
           - copilot/claude-fable-5
           - copilot/claude-fable-5.1
           - copilot/claude-haiku-4.5
+          - copilot/claude-opus-5.5
           - copilot/claude-sonnet-5
+          - copilot/claude-sonnet-5.5
           - copilot/gemini-4-argon
           - copilot/gemini-4-carbon
           - copilot/gpt-5.3-codex
