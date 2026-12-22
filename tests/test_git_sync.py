@@ -93,7 +93,8 @@ class GitSyncTest(unittest.TestCase):
         self.git(self.root, "clone", self.remote.as_uri(), other)
         remote_tip = self.advance_origin()
 
-        self.assertIn("./linked worktree: FAILED", self.sync(expected_status=1))
+        failures = self.sync(expected_status=1)
+        self.assertIn(f"./{linked.name}", failures.splitlines())
 
         self.assert_tip(linked, "HEAD", local_tip)
         self.assert_tip(linked, "ORIG_HEAD", original)
@@ -153,20 +154,27 @@ class GitSyncTest(unittest.TestCase):
         self.assert_tip(self.clone, "origin/main", tip)
         self.assertEqual(local_file.read_text(), "unsaved local content\n")
 
-    def test_keeps_punctuation_in_repository_names(self):
-        self.git(self.root, "init", "local; files")
+    def test_skips_repository_without_origin_and_keeps_punctuation_in_its_name(self):
+        local = self.root / "local; files"
+        self.git(self.root, "clone", "--origin", "vendor", self.remote.as_uri(), local)
+        before = self.git(local, "rev-parse", "HEAD")
+        tip = self.advance_origin()
 
         output = self.sync()
 
-        self.assertIn("./local; files: SKIPPED (no origin)", output)
-        self.assertIn("Sync summary", output)
+        self.assertIn(f"./{local.name}", output)
+        self.assert_tip(local, "HEAD", before)
+        self.assert_tip(local, "@{upstream}", before)
+        self.assert_tip(self.clone, "HEAD", tip)
 
-    def test_reports_current_checkout_as_up_to_date(self):
+    def test_leaves_current_checkout_in_place(self):
         tip = self.git(self.clone, "rev-parse", "HEAD")
+        reflog = self.git(self.clone, "reflog", "show", "--format=%H", "HEAD")
 
-        self.assertEqual(self.sync().strip(), "./clone: UP-TO-DATE")
+        self.sync()
 
         self.assert_tip(self.clone, "HEAD", tip)
+        self.assertEqual(self.git(self.clone, "reflog", "show", "--format=%H", "HEAD"), reflog)
 
 
 if __name__ == "__main__":
