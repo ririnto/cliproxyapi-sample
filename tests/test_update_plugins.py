@@ -29,6 +29,7 @@ elif [ "$*" = "plugin marketplace list --json" ]; then
 elif [ "$*" = "plugin list --json" ] || [ "$*" = "plugin list --marketplace demo --json" ]; then
     echo '{json.dumps(plugins)}'
 else
+    printf '%s\\n' "$*" >> "$HOME/unexpected-cli-calls"
     exit 1
 fi
 ''',
@@ -48,31 +49,51 @@ fi
             timeout=15,
         )
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        self.assertFalse((self.home / "unexpected-cli-calls").exists())
         return result.stdout, json.loads(report.read_text(encoding="utf-8"))
 
-    def test_preview_reads_each_marketplace_format_without_reporting_changes(self):
-        self.cli("claude", [{"name": "demo"}], [])
+    def test_preview_reads_each_marketplace_format_without_making_changes(self):
+        plugin = "example@demo"
+        self.cli("claude", [{"name": "demo"}], [{"id": plugin, "scope": "user"}])
         market = {"name": "demo", "marketplaceSource": {"sourceType": "local"}}
-        self.cli("codex", {"marketplaces": [market]}, {"installed": []})
+        self.cli(
+            "codex",
+            {"marketplaces": [market]},
+            {"installed": [{"pluginId": plugin, "enabled": True}]},
+        )
+
         output, report = self.preview(0)
-        self.assertIn("[Claude] Marketplaces: demo", output)
-        self.assertIn("[Codex] Marketplaces: demo", output)
-        self.assertIn("Dry run", output)
-        self.assertNotIn("Passed", output)
-        self.assertNotIn("removed", output)
+
         messages = output.replace(str(self.home.resolve()), "").replace(str(self.home), "")
         self.assertNotIn(";", messages)
         self.assertTrue(report["dry_run"])
+        self.assertCountEqual(
+            [
+                (row["tool"], row["target"], row["status"])
+                for row in report["results"]
+                if row["stage"] == "update"
+            ],
+            [("claude", plugin, "planned"), ("codex", plugin, "planned")],
+        )
         self.assertEqual(report["verified_installations"], 0)
         self.assertEqual(report["removed_caches"], [])
+        self.assertEqual(report["removed_registrations"], [])
+        self.assertEqual(report["native_removed_caches"], [])
+        self.assertEqual(report["failures"], [])
 
     def test_wrong_marketplace_formats_identify_the_command(self):
         self.cli("claude", {"marketplaces": []}, [])
         self.cli("codex", [], {"installed": []})
         output, report = self.preview(1)
-        self.assertEqual(len(report["failures"]), 2)
-        for tool in ("claude", "codex"):
-            self.assertIn(f"{tool} plugin marketplace list --json", output)
+        failures = report["failures"]
+        self.assertCountEqual(
+            [(row["tool"], row["stage"]) for row in failures],
+            [("claude", "inventory"), ("codex", "inventory")],
+        )
+        for failure in failures:
+            command = f'{failure["tool"]} plugin marketplace list --json'
+            self.assertIn(command, failure["detail"])
+            self.assertIn(command, output)
         self.assertNotIn("list indices", output)
 
 

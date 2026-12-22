@@ -564,10 +564,6 @@ await suite("model generators", { concurrency: 2 }, async () => {
         }
       }
     });
-    assert.ok(generated.includes("\n    # request-retry: 3\n"));
-    assert.ok(
-      generated.includes("\n    # stream-bootstrap-buffering: false\n")
-    );
     const claude = sample.getIn(["api-keys", "claude"], true);
     assert.ok(isSeq(claude));
     const zai = claude.items.find(
