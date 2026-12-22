@@ -52,16 +52,19 @@
         override:
           # @effort-overrides
           - models:
-              - name: gpt-6-sol
+              - name: gpt-6.1-sol
                 protocol: codex
-              - name: openai/gpt-6-sol
+              - name: openai/gpt-6.1-sol
                 protocol: codex
             params:
               access_programs.cyber: daybreak_blue
           - models:
               - name: zai-glm-*
+                protocol: openai
               - name: deepseek-v4-1-flash-1017
+                protocol: openai
               - name: mistral-large-4
+                protocol: openai
             params:
               metadata.call_source: vibe_code
           - models:
@@ -83,16 +86,18 @@
               messages.-1: '{"role":"user","content":""}'
         filter:
           - models:
-              # - name: github_copilot/gpt-*
-              #   protocol: codex
+              - name: github_copilot/gpt-*
+                protocol: codex
               - name: copilot/gpt-*
                 protocol: openai-response
             params:
               - 'input.#(type=="reasoning" && encrypted_content%"gAAAA*")#'
               - 'input.#(type=="reasoning" && encrypted_content%"rsn_*")#'
+              - 'input.#(type=="reasoning" && encrypted_content%"rs_*")#'
               - 'input.#(type=="reasoning" && encrypted_content%"smry_*")#'
               - 'input.#(type=="compaction" && encrypted_content%"gAAAA*")#'
               - 'input.#(type=="compaction" && encrypted_content%"rsn_*")#'
+              - 'input.#(type=="compaction" && encrypted_content%"rs_*")#'
               - 'input.#(type=="compaction" && encrypted_content%"smry_*")#'
               - 'input.#(type=="message")#.id'
               - 'input.#(type=="function_call")#.id'
@@ -101,12 +106,15 @@
               - name: openai/gpt-*
                 protocol: codex
             params:
-              - 'input.#(type=="reasoning" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"smry_*")#'
-              - 'input.#(type=="compaction" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"smry_*")#'
+              - 'input.#(type=="reasoning" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"rs_*" && encrypted_content!%"smry_*")#'
+              - 'input.#(type=="compaction" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"rs_*" && encrypted_content!%"smry_*")#'
           - models:
               - name: zai-glm-*
+                protocol: openai
               - name: deepseek-v4-1-flash-1017
+                protocol: openai
               - name: mistral-large-4
+                protocol: openai
             params:
               - 'messages.#(role=="assistant")#.reasoning_content'
               - 'tools.#(type=="web_search")#'
@@ -202,7 +210,7 @@
           - gpt-5.6-luna
           - gpt-5.6-terra
           - gpt-5.6-sol
-          - gpt-6.1-sol
+          - gpt-6-sol
           - gpt-6-astra
           - gpt-6.2-astra
           - gpt-daybreak-blue-latest

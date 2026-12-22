@@ -23,7 +23,7 @@ const codexExclusions = [
   "gpt-5.6-luna",
   "gpt-5.6-terra",
   "gpt-5.6-sol",
-  "gpt-6.1-sol",
+  "gpt-6-sol",
   "gpt-6-astra",
   "gpt-6.2-astra",
   "gpt-daybreak-blue-latest",
@@ -32,7 +32,7 @@ const codexExclusions = [
 const retainedModels = [
   "gpt-5-astra",
   "gpt-6.3-astra",
-  "gpt-6-sol",
+  "gpt-6.1-sol",
   "gpt-6-luna",
   "gpt-6.1-terra",
   "gpt-6.2-sol"
@@ -580,14 +580,15 @@ await suite("model generators", { concurrency: 2 }, async () => {
       })
     );
     assert.equal(windows.get("gpt-6.3-astra"), 272_000);
-    assert.equal(windows.get("gpt-6-sol"), 272_000);
+    assert.equal(windows.get("gpt-6.1-sol"), 272_000);
     assert.equal(windows.get("gpt-6-luna"), 272_000);
     await checkRoute(cwd, "glm-5.4", "resolved", [
       { provider: "zai", model: "glm-5.4", priority: 1 },
       { provider: "mistral", model: "zai-glm-5-4", priority: 0 }
     ]);
-    await checkRoute(cwd, "gpt-6-sol", "resolved", [
-      { provider: "codex", model: "gpt-6-sol", priority: null }
+    await checkRoute(cwd, "gpt-6-sol", "disabled", []);
+    await checkRoute(cwd, "gpt-6.1-sol", "resolved", [
+      { provider: "codex", model: "gpt-6.1-sol", priority: null }
     ]);
     await checkRoute(cwd, "gpt-6-luna", "ambiguous", [
       { provider: "codex", model: "gpt-6-luna", priority: null },
@@ -609,7 +610,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
       file,
       fs
         .readFileSync(file, "utf-8")
-        .replace("name: gpt-6-sol", "name: gpt-6.3-astra")
+        .replace("name: gpt-6.1-sol", "name: gpt-6.3-astra")
     );
     const result = await generateProxy(cwd);
     assert.equal(result.code, 1);

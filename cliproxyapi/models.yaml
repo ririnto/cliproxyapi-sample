@@ -5,7 +5,7 @@ defaults:
 oauth:
   codex:
     model-settings:
-      - name: gpt-6-sol
+      - name: gpt-6.1-sol
         max-context-length: 272000
       - name: gpt-6.3-astra
         max-context-length: 272000
