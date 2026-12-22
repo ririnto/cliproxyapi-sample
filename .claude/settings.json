@@ -238,10 +238,14 @@
       "autoCompactWindow": 372000
     },
     "gemini-4-neon": {
-      "autoCompactWindow": 372000
+      "autoCompactWindow": 372000,
+      "effortLevel": "medium",
+      "maxEffortLevel": "high"
     },
     "gemini-helium": {
-      "autoCompactWindow": 372000
+      "autoCompactWindow": 372000,
+      "effortLevel": "medium",
+      "maxEffortLevel": "high"
     },
     "glm-5.3-flash": {
       "autoCompactWindow": 372000,
