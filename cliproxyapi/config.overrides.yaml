@@ -143,10 +143,10 @@
             alias: claude-fable-5-2
           - name: copilot/claude-haiku-5.5
             alias: claude-haiku-5-5
-          - name: copilot/claude-opus-5.5
-            alias: claude-opus-5-5
-          - name: copilot/claude-sonnet-5.5
-            alias: claude-sonnet-5-5
+          - name: copilot/claude-opus-5.6
+            alias: claude-opus-5-6
+          - name: copilot/claude-sonnet-5.6
+            alias: claude-sonnet-5-6
           - name: copilot/gemini-helium
             alias: gemini-helium
           - name: copilot/gemini-4-neon
@@ -165,9 +165,9 @@
             max-context-length: 372000
           - name: claude-haiku-5-5
             max-context-length: 128000
-          - name: claude-opus-5-5
+          - name: claude-opus-5-6
             max-context-length: 372000
-          - name: claude-sonnet-5-5
+          - name: claude-sonnet-5-6
             max-context-length: 372000
         copilot:
           - name: copilot/gpt-6.2-sol
@@ -182,9 +182,9 @@
             max-context-length: 372000
           - name: copilot/claude-haiku-5.5
             max-context-length: 128000
-          - name: copilot/claude-opus-5.5
+          - name: copilot/claude-opus-5.6
             max-context-length: 372000
-          - name: copilot/claude-sonnet-5.5
+          - name: copilot/claude-sonnet-5.6
             max-context-length: 372000
           - name: copilot/gemini-helium
             max-context-length: 372000
@@ -220,15 +220,19 @@
           - claude-opus-4-7
           - claude-opus-4-8
           - claude-opus-5
+          - claude-opus-5-5
           - claude-sonnet-4-20250514
           - claude-sonnet-4-5-20250929
           - claude-sonnet-4-6
           - claude-sonnet-5
+          - claude-sonnet-5-5
         copilot:
           - copilot/claude-fable-5
           - copilot/claude-fable-5.1
           - copilot/claude-haiku-4.5
+          - copilot/claude-opus-5.5
           - copilot/claude-sonnet-5
+          - copilot/claude-sonnet-5.5
           - copilot/gemini-4-argon
           - copilot/gemini-4-carbon
           - copilot/gpt-5.3-codex
