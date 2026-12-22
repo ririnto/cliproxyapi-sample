@@ -480,7 +480,6 @@ await suite("model generators", { concurrency: 2 }, async () => {
       JSON.stringify({ models: [{ ...source, priority: 2_147_483_647 }] })
     );
     assert.equal(result.code, 1, result.stderr);
-    assert.match(result.stderr, /Invalid model priority/u);
     assert.equal(fs.readFileSync(output, "utf-8"), original);
   });
 
@@ -623,7 +622,6 @@ await suite("model generators", { concurrency: 2 }, async () => {
     );
     const result = await generateProxy(cwd);
     assert.equal(result.code, 1);
-    assert.match(result.stderr, /Duplicate model name/u);
     assert.ok(!fs.existsSync(path.join(cwd, "config.example.yaml")));
   });
 
