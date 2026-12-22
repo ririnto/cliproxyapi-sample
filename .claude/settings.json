@@ -47,9 +47,6 @@
     "ANTHROPIC_CUSTOM_MODEL_OPTION": "glm-5.4",
     "ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION": "GLM-5.4 for coding and agent workflows.",
     "ANTHROPIC_CUSTOM_MODEL_OPTION_NAME": "GLM-5.4",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL": "gpt-6.3-astra",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION": "Our most capable and intuitive model.",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": "GPT-6.3-Astra",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "gpt-6-luna",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION": "Fast and affordable model for easier tasks.",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME": "GPT-6-Luna",
@@ -218,27 +215,24 @@
     }
   },
   "modelSettings": {
-    "claude-fable-5-2": {
-      "autoCompactWindow": 372000,
-      "maxEffortLevel": "xhigh"
-    },
     "claude-haiku-5-5": {
       "autoCompactWindow": 128000,
-      "maxEffortLevel": "xhigh"
+      "effortLevel": "medium",
+      "maxEffortLevel": "medium"
     },
     "claude-opus-5-5": {
-      "autoCompactWindow": 372000,
-      "maxEffortLevel": "xhigh"
+      "autoCompactWindow": 372000
     },
     "claude-opus-5-6": {
-      "maxEffortLevel": "xhigh"
+      "effortLevel": "low",
+      "maxEffortLevel": "high"
     },
     "claude-sonnet-5-5": {
-      "autoCompactWindow": 372000,
-      "maxEffortLevel": "xhigh"
+      "autoCompactWindow": 372000
     },
     "claude-sonnet-5-6": {
-      "maxEffortLevel": "xhigh"
+      "effortLevel": "low",
+      "maxEffortLevel": "medium"
     },
     "deepseek-v4.1-flash": {
       "autoCompactWindow": 372000
