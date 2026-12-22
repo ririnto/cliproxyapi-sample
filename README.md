@@ -275,7 +275,8 @@ Claude Haiku의 기준을 바꿀 때는 별칭이 가리키는 모델을 확인�
 
 ## Claude Code에서 Fable 차단
 
-Claude Code는 일반 사용자 설정에서 Fable 별칭을 지워도 내장 모델을 차단하지 않는다.
+`fable` 별칭은 GPT-6.3 Astra를 가리킨다.
+관리 설정 예제는 별칭 대신 Claude Fable 5 계열의 모델 ID를 지정한다.
 Claude Code 2.1.283 이상에서 [관리 설정 예제](.claude/managed-settings.example.json)의 `deniedModels` 항목을 기존 [관리 설정](https://code.claude.com/docs/en/settings#settings-files)에 병합한다.
 이 설정은 Claude Code에서만 적용되며 CLIProxyAPI의 모델 라우팅은 바꾸지 않는다.
 
