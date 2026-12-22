@@ -1,1 +1,1 @@
-pnpm exec run-s test check
+pnpm check
