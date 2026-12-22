@@ -621,6 +621,34 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.ok(!fs.existsSync(path.join(cwd, "config.example.yaml")));
   });
 
+  await it("honors whole-provider OAuth exclusions without hiding other routes", async (t) => {
+    const cwd = proxyFixture(t);
+    const file = path.join(cwd, "config.example.yaml");
+    const fixture = {
+      oauth: {
+        settings: {
+          claude: [{ name: "direct-model" }]
+        },
+        "model-alias": {
+          claude: [
+            { name: "claude-test", alias: "disabled-alias" },
+            { name: "claude-shared", alias: "shared" }
+          ],
+          copilot: [{ name: "copilot/test", alias: "shared" }]
+        },
+        "excluded-models": { claude: ["*"] }
+      }
+    };
+    fs.writeFileSync(file, stringify(fixture));
+
+    await checkRoute(cwd, "direct-model", "disabled", []);
+    await checkRoute(cwd, "disabled-alias", "disabled", []);
+    await checkRoute(cwd, "shared", "resolved", [
+      { provider: "copilot", model: "copilot/test", priority: null }
+    ]);
+    await checkRoute(cwd, "unknown-model", "unknown", []);
+  });
+
   await it("orders enabled providers by priority and reports ties", async (t) => {
     const cwd = proxyFixture(t);
     const file = path.join(cwd, "config.example.yaml");
