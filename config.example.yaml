@@ -1604,12 +1604,14 @@ oauth:
     copilot:
       - copilot/claude-fable-5
       - copilot/claude-fable-5.1
+      - copilot/claude-fable-5.2
       - copilot/claude-haiku-4.5
       - copilot/claude-opus-5.5
       - copilot/claude-sonnet-5
       - copilot/claude-sonnet-5.5
       - copilot/gemini-4-argon
       - copilot/gemini-4-carbon
+      - copilot/gemini-4-hydrogen
       - copilot/gpt-5.3-codex
       - copilot/gpt-5.6-luna
       - copilot/gpt-5.6-sol
