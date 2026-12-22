@@ -265,6 +265,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
             slug: luna.slug,
             supported_reasoning_levels: ["medium", "low"],
             default_reasoning_level: "low",
+            multi_agent_reasoning_effort: "low",
             "exclude-effort": ["medium"]
           }
         ]
@@ -276,6 +277,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
         {
           ...luna,
           default_reasoning_level: "low",
+          multi_agent_reasoning_effort: "low",
           supported_reasoning_levels: [{ effort: "low", description: "low" }]
         }
       ]
@@ -406,6 +408,13 @@ await suite("model generators", { concurrency: 2 }, async () => {
     empty: [{ slug: luna.slug, "exclude-effort": [] }],
     duplicateEffort: [{ slug: luna.slug, "exclude-effort": ["max", "max"] }],
     default: [{ slug: luna.slug, "exclude-effort": ["medium"] }],
+    multiAgent: [
+      {
+        slug: luna.slug,
+        multi_agent_reasoning_effort: "max",
+        "exclude-effort": ["max"]
+      }
+    ],
     all: [{ slug: luna.slug, "exclude-effort": ["medium", "high", "max"] }]
   };
   const invalidYaml = {
