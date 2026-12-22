@@ -29,7 +29,7 @@ elif [ "$*" = "plugin marketplace list --json" ]; then
 elif [ "$*" = "plugin list --json" ] || [ "$*" = "plugin list --marketplace demo --json" ]; then
     echo '{json.dumps(plugins)}'
 else
-    printf '%s\\n' "$*" >> "$HOME/unexpected-cli-calls"
+    : > "$HOME/unexpected-cli-calls"
     exit 1
 fi
 ''',
