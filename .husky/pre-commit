@@ -1,1 +1,1 @@
-pnpm pre-commit
+pnpm exec run-p check:markdownlint-cli2 check:ultracite

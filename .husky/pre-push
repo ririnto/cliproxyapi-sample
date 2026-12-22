@@ -1,1 +1,1 @@
-pnpm pre-push
+pnpm exec run-s test check

@@ -17,8 +17,6 @@
     "generate:agents": "node .codex/agents/generate-agents.ts",
     "generate:cliproxyapi": "node cliproxyapi/generate-config.ts",
     "generate:model-catalog": "node .codex/generate-model-catalog.ts",
-    "pre-commit": "run-p check:markdownlint-cli2 check:ultracite",
-    "pre-push": "run-s test check",
     "prepare": "husky",
     "test": "node --test tests/*.test.ts"
   },
