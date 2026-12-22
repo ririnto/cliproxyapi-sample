@@ -451,7 +451,7 @@ Copilot 요청을 바꿨다면 `cliproxyapi`를 먼저 설치한다.
 ```sh
 pnpm install --frozen-lockfile
 uv run --locked poe check:test
-pnpm exec run-s test check
+pnpm check
 ```
 
 [CI](.github/workflows/checks.yml)만으로는 로컬 테스트 실행 여부를 확인할 수 없다.

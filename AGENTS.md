@@ -12,5 +12,5 @@ Review generated diffs for unrelated upstream changes.
 
 ## Check changes
 
-Run `pnpm exec run-s test check` before handoff.
+Run `pnpm check` before handoff.
 For Copilot payload changes, confirm the [local proxy checks](README.md#로컬-검사와-ci) ran without skips.
