@@ -252,6 +252,7 @@ const policyFields = new Set([
   "max_context_window",
   "prefer_websockets",
   "default_reasoning_level",
+  "multi_agent_reasoning_effort",
   "supported_reasoning_levels",
   "exclude-effort",
   "input_modalities",
@@ -366,7 +367,18 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
     ) {
       throw new Error(`Context exceeds max_context_window for ${model.slug}`);
     }
-    return resolveLevels(model, removed, descriptions);
+    const resolved = resolveLevels(model, removed, descriptions);
+    if (
+      fields.multi_agent_reasoning_effort !== undefined &&
+      resolved.supported_reasoning_levels?.some(
+        ({ effort }) => effort === fields.multi_agent_reasoning_effort
+      ) !== true
+    ) {
+      throw new Error(
+        `Set multi_agent_reasoning_effort for ${model.slug} to a remaining supported effort`
+      );
+    }
+    return resolved;
   }).filter(({ slug }) => !excluded.has(slug));
   const { older } = selectModelVersions(models);
   return {

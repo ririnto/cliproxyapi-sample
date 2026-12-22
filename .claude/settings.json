@@ -218,26 +218,37 @@
     }
   },
   "modelSettings": {
-    "claude-fable-5-2": {
-      "autoCompactWindow": 372000
-    },
     "claude-haiku-5-5": {
-      "autoCompactWindow": 128000
+      "autoCompactWindow": 128000,
+      "effortLevel": "medium",
+      "maxEffortLevel": "medium"
     },
     "claude-opus-5-5": {
       "autoCompactWindow": 372000
     },
+    "claude-opus-5-6": {
+      "effortLevel": "low",
+      "maxEffortLevel": "high"
+    },
     "claude-sonnet-5-5": {
       "autoCompactWindow": 372000
+    },
+    "claude-sonnet-5-6": {
+      "effortLevel": "low",
+      "maxEffortLevel": "medium"
     },
     "deepseek-v4.1-flash": {
       "autoCompactWindow": 372000
     },
     "gemini-4-neon": {
-      "autoCompactWindow": 372000
+      "autoCompactWindow": 372000,
+      "effortLevel": "medium",
+      "maxEffortLevel": "high"
     },
     "gemini-helium": {
-      "autoCompactWindow": 372000
+      "autoCompactWindow": 372000,
+      "effortLevel": "medium",
+      "maxEffortLevel": "high"
     },
     "glm-5.3-flash": {
       "autoCompactWindow": 372000,
@@ -251,8 +262,8 @@
     },
     "gpt-6-luna": {
       "autoCompactWindow": 272000,
-      "effortLevel": "xhigh",
-      "maxEffortLevel": "max"
+      "effortLevel": "low",
+      "maxEffortLevel": "medium"
     },
     "gpt-6-sol": {
       "autoCompactWindow": 272000,
@@ -260,17 +271,19 @@
       "maxEffortLevel": "max"
     },
     "gpt-6.1-terra": {
-      "autoCompactWindow": 272000
+      "autoCompactWindow": 272000,
+      "effortLevel": "low",
+      "maxEffortLevel": "high"
     },
     "gpt-6.2-sol": {
       "autoCompactWindow": 272000,
-      "effortLevel": "high",
-      "maxEffortLevel": "high"
+      "effortLevel": "medium",
+      "maxEffortLevel": "xhigh"
     },
     "gpt-6.3-astra": {
       "autoCompactWindow": 272000,
-      "effortLevel": "low",
-      "maxEffortLevel": "xhigh"
+      "effortLevel": "medium",
+      "maxEffortLevel": "high"
     },
     "mai-code-2": {
       "autoCompactWindow": 372000

@@ -13,10 +13,32 @@ excluded-models:
 models:
   - slug: gpt-6.3-astra
     context_window: 272000
+    default_reasoning_level: medium
+    multi_agent_reasoning_effort: high
+    exclude-effort:
+      - xhigh
+      - max
+      - ultra
+      - persistent
+  - slug: gpt-6.2-sol
+    default_reasoning_level: medium
+    exclude-effort:
+      - max
+      - ultra
+  - slug: gpt-6.1-terra
+    default_reasoning_level: low
+    multi_agent_reasoning_effort: high
+    exclude-effort:
+      - xhigh
+      - max
+      - ultra
   - slug: gpt-6-sol
     visibility: list
   - slug: gpt-6-luna
+    default_reasoning_level: low
     exclude-effort:
+      - high
+      - xhigh
       - max
   - slug: glm-5.4
     input_modalities:

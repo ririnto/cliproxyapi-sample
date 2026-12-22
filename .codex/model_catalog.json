@@ -16,7 +16,7 @@
       "supports_parallel_tool_calls": true,
       "tool_mode": "code_mode_only",
       "multi_agent_version": "v2",
-      "multi_agent_reasoning_effort": "xhigh",
+      "multi_agent_reasoning_effort": "high",
       "multi_agent_tools_in_code_mode": null,
       "code_mode_all_tools_schema": null,
       "use_responses_lite": true,
@@ -39,7 +39,7 @@
       "default_reasoning_summary": "none",
       "display_name": "GPT-6.3-Astra",
       "description": "Our most capable and intuitive model.",
-      "default_reasoning_level": "low",
+      "default_reasoning_level": "medium",
       "supported_reasoning_levels": [
         {
           "effort": "low",
@@ -52,22 +52,6 @@
         {
           "effort": "high",
           "description": "Greater reasoning depth for complex problems"
-        },
-        {
-          "effort": "xhigh",
-          "description": "Extra high reasoning depth for complex problems"
-        },
-        {
-          "effort": "max",
-          "description": "Maximum reasoning depth for the hardest problems"
-        },
-        {
-          "effort": "ultra",
-          "description": "Maximum reasoning with automatic task delegation"
-        },
-        {
-          "effort": "persistent",
-          "description": "Keep working on long-running tasks"
         }
       ],
       "shell_type": "shell_command",
@@ -209,7 +193,7 @@
       "default_reasoning_summary": "none",
       "display_name": "GPT-6.2-Sol",
       "description": "Fast, go-to model for coding and everyday work.",
-      "default_reasoning_level": "low",
+      "default_reasoning_level": "medium",
       "supported_reasoning_levels": [
         {
           "effort": "low",
@@ -226,14 +210,6 @@
         {
           "effort": "xhigh",
           "description": "Extra high reasoning depth for complex problems"
-        },
-        {
-          "effort": "max",
-          "description": "Maximum reasoning depth for the hardest problems"
-        },
-        {
-          "effort": "ultra",
-          "description": "Maximum reasoning with automatic task delegation"
         }
       ],
       "shell_type": "shell_command",
@@ -363,7 +339,7 @@
       "supports_parallel_tool_calls": true,
       "tool_mode": "code_mode_only",
       "multi_agent_version": "v2",
-      "multi_agent_reasoning_effort": "xhigh",
+      "multi_agent_reasoning_effort": "high",
       "use_responses_lite": true,
       "include_skills_usage_instructions": false,
       "include_apps_usage_instructions": false,
@@ -394,18 +370,6 @@
         {
           "description": "Greater reasoning depth for complex problems",
           "effort": "high"
-        },
-        {
-          "description": "Extra high reasoning depth for complex problems",
-          "effort": "xhigh"
-        },
-        {
-          "description": "Maximum reasoning depth for the hardest problems",
-          "effort": "max"
-        },
-        {
-          "description": "Maximum reasoning with automatic task delegation",
-          "effort": "ultra"
         }
       ],
       "shell_type": "shell_command",
@@ -712,7 +676,7 @@
       "default_reasoning_summary": "none",
       "display_name": "GPT-6-Luna",
       "description": "Fast and affordable model for easier tasks.",
-      "default_reasoning_level": "medium",
+      "default_reasoning_level": "low",
       "supported_reasoning_levels": [
         {
           "effort": "low",
@@ -721,14 +685,6 @@
         {
           "effort": "medium",
           "description": "Balances speed and reasoning depth for everyday tasks"
-        },
-        {
-          "effort": "high",
-          "description": "Greater reasoning depth for complex problems"
-        },
-        {
-          "effort": "xhigh",
-          "description": "Extra high reasoning depth for complex problems"
         }
       ],
       "shell_type": "shell_command",
