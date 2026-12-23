@@ -52,6 +52,10 @@
         {
           "effort": "high",
           "description": "Greater reasoning depth for complex problems"
+        },
+        {
+          "effort": "persistent",
+          "description": "Keep working on long-running tasks"
         }
       ],
       "shell_type": "shell_command",

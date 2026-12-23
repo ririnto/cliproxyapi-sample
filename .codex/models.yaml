@@ -19,7 +19,6 @@ models:
       - xhigh
       - max
       - ultra
-      - persistent
   - slug: gpt-6.2-sol
     default_reasoning_level: medium
     exclude-effort:
