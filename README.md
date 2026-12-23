@@ -377,7 +377,10 @@ Codex CLI를 재시작한다.
 공급자가 `Retry-After`를 보내거나 다른 세션이 갱신 중이면 마지막 사용량이 표시될 수 있다.
 다음 갱신 후 UTC 조회 시각이 바뀌거나 사라지는지 확인한다.
 업데이트 뒤에도 문제가 남으면 두 호스트의 진입 파일과 [공유 모듈](.claude/statusline)을 함께 다시 복사한다.
-두 클라이언트가 공유하는 `~/.cache/statusline/usage.sqlite`의 저널과 WAL은 삭제하지 않는다.
+두 클라이언트는 `~/.cache/statusline/usage-v2.sqlite`를 공유한다.
+이전 `usage.sqlite`는 그대로 둔다.
+같은 홈 디렉터리에서 여러 상태줄 사본을 쓰면 함께 갱신한다.
+공유 캐시의 저널과 WAL은 삭제하지 않는다.
 삭제하면 [복구 과정](.claude/statusline/rollback-recovery.ts)에서 커밋 여부를 판별하지 못할 수 있다.
 
 ## 개발 검증
