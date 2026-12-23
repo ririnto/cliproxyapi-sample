@@ -60,7 +60,6 @@ models:
     additional_speed_tiers: []
     experimental_supported_tools: []
     apply_patch_tool_type: null
-    tool_mode: direct
     default_reasoning_level: low
   - slug: glm-5.3-flash
     input_modalities:
@@ -83,7 +82,6 @@ models:
     additional_speed_tiers: []
     experimental_supported_tools: []
     apply_patch_tool_type: null
-    tool_mode: direct
     default_reasoning_level: low
   - slug: mistral-5-flash
     input_modalities:
@@ -106,7 +104,6 @@ models:
     additional_speed_tiers: []
     experimental_supported_tools: []
     apply_patch_tool_type: null
-    tool_mode: direct
     prefer_websockets: false
   - slug: mistral-5-nano
     input_modalities:
@@ -129,7 +126,6 @@ models:
     additional_speed_tiers: []
     experimental_supported_tools: []
     apply_patch_tool_type: null
-    tool_mode: direct
     prefer_websockets: false
   - slug: mai-code-2
     display_name: MAI Code 2
@@ -148,7 +144,6 @@ models:
     additional_speed_tiers: []
     experimental_supported_tools: []
     apply_patch_tool_type: null
-    tool_mode: direct
   - slug: mai-code-2-flash
     display_name: MAI Code 2 Flash
     description: Microsoft coding model for targeted edits and routine fixes
@@ -166,4 +161,3 @@ models:
     additional_speed_tiers: []
     experimental_supported_tools: []
     apply_patch_tool_type: null
-    tool_mode: direct
