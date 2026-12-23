@@ -111,13 +111,6 @@ const schema = `
   ) STRICT
 `;
 
-const migrate = (db: DatabaseSync) => {
-  const columns = db.prepare("PRAGMA table_info(usage)").all();
-  if (!columns.some(({ name }) => name === "failures")) {
-    db.exec("ALTER TABLE usage ADD COLUMN failures INTEGER NOT NULL DEFAULT 0");
-  }
-};
-
 const failureDelay = (ttl: number, failures: number) => {
   const steps = Math.min(Math.max(0, failures - 1), MAX_FAILURE_BACKOFF_STEPS);
   const spread = 1 + (Math.random() * 2 - 1) * FAILURE_BACKOFF_JITTER;
@@ -317,7 +310,6 @@ const claimRefresh = (
   try {
     store.use("claim", (db) => {
       db.exec(schema);
-      migrate(db);
       row = readRow(db, key);
       if (
         codex &&
@@ -529,7 +521,7 @@ export const createUsageCache =
       path.join(
         options.cacheDir ??
           path.join(options.home ?? homedir(), ".cache", "statusline"),
-        "usage.sqlite"
+        "usage-v2.sqlite"
       )
     );
     const key = createHash("sha256")
