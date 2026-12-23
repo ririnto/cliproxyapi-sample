@@ -86,7 +86,7 @@ models:
     input_modalities:
       - text
       - image
-    context_window: 272000
+    context_window: 372000
     display_name: Mistral 5 Flash
     description: Mistral reasoning model for coding and agent workflows
     max_context_window: 1048576
@@ -109,7 +109,7 @@ models:
     input_modalities:
       - text
       - image
-    context_window: 272000
+    context_window: 372000
     display_name: Mistral 5 Nano
     description: Compact Mistral reasoning model for high-volume agent workflows
     max_context_window: 1048576

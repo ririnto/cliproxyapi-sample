@@ -1317,7 +1317,7 @@ api-keys:
         - name: mistral-5-flash
           alias: mistral-5-flash
           display-name: Mistral 5 Flash
-          max-context-length: 272000
+          max-context-length: 372000
           is-compat: true
           thinking:
             levels:
@@ -1329,7 +1329,7 @@ api-keys:
         - name: mistral-5-nano
           alias: mistral-5-nano
           display-name: Mistral 5 Nano
-          max-context-length: 272000
+          max-context-length: 372000
           is-compat: true
           thinking:
             levels:
