@@ -42,11 +42,13 @@ routes:
         - alias: mistral-5-flash
           name: mistral-5-flash
           display_name: Mistral 5 Flash
+          max-context-length: 372000
           efforts:
             <<: *low-high-max
         - alias: mistral-5-nano
           name: mistral-5-nano
           display_name: Mistral 5 Nano
+          max-context-length: 372000
           efforts:
             <<: *low-high-max
       keys:
