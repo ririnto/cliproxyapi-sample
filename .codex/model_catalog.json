@@ -977,6 +977,10 @@
         {
           "effort": "max",
           "description": "Deep Reasoning"
+        },
+        {
+          "effort": "persistent",
+          "description": "Keep working on long-running tasks"
         }
       ],
       "shell_type": "shell_command",
@@ -1095,6 +1099,10 @@
         {
           "effort": "max",
           "description": "Deep Reasoning"
+        },
+        {
+          "effort": "persistent",
+          "description": "Keep working on long-running tasks"
         }
       ],
       "shell_type": "shell_command",

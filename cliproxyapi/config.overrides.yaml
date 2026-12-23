@@ -52,6 +52,17 @@
         override:
           # @effort-overrides
           - models:
+              - name: glm-5.4
+                protocol: claude
+                match:
+                  - output_config.effort: disabled
+              - name: glm-5.3-flash
+                protocol: claude
+                match:
+                  - output_config.effort: disabled
+            params:
+              output_config.effort: max
+          - models:
               - name: gpt-6.1-sol
                 protocol: codex
               - name: openai/gpt-6.1-sol
