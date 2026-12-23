@@ -43,15 +43,6 @@
         "output": 0.00001
       }
     },
-    "deepseek-v4.1-flash": {
-      "display_name": "DeepSeek V4.1 Flash 1017",
-      "pricing": {
-        "input": 0.00000015,
-        "cached_input": 0.000000003,
-        "cache_write": 0.00000015,
-        "output": 0.0000006
-      }
-    },
     "gemini-4-neon": {
       "display_name": "Gemini 4 Neon",
       "pricing": {
@@ -202,12 +193,20 @@
         "output": 0.00000025
       }
     },
-    "mistral-large-4-0": {
-      "display_name": "Mistral Large 4",
+    "mistral-5-flash": {
+      "display_name": "Mistral 5 Flash",
       "pricing": {
-        "input": 0.0000007,
-        "cached_input": 0.00000007,
-        "output": 0.0000021
+        "input": 0.00000021,
+        "cached_input": 0.000000025,
+        "output": 0.0000006
+      }
+    },
+    "mistral-5-nano": {
+      "display_name": "Mistral 5 Nano",
+      "pricing": {
+        "input": 0.000000105,
+        "cached_input": 0.0000000125,
+        "output": 0.0000003
       }
     },
     "nemotron-3.5-lightning": {

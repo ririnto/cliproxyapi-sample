@@ -1158,13 +1158,13 @@
       "supports_reasoning_summaries": true
     },
     {
-      "slug": "deepseek-v4.1-flash",
+      "slug": "mistral-5-flash",
       "prefer_websockets": false,
       "support_verbosity": true,
       "default_verbosity": "low",
       "apply_patch_tool_type": null,
       "web_search_tool_type": "text_and_image",
-      "input_modalities": ["text", "image", "audio"],
+      "input_modalities": ["text", "image"],
       "supports_image_detail_original": true,
       "truncation_policy": {
         "mode": "tokens",
@@ -1194,8 +1194,8 @@
       "auto_compact_token_limit": null,
       "comp_hash": "3000",
       "default_reasoning_summary": "none",
-      "display_name": "DeepSeek V4.1 Flash 1017",
-      "description": "DeepSeek reasoning model for coding and agent workflows",
+      "display_name": "Mistral 5 Flash",
+      "description": "Mistral reasoning model for coding and agent workflows",
       "default_reasoning_level": "high",
       "supported_reasoning_levels": [
         {
@@ -1276,13 +1276,13 @@
       "supports_reasoning_summaries": true
     },
     {
-      "slug": "mistral-large-4-0",
+      "slug": "mistral-5-nano",
       "prefer_websockets": false,
       "support_verbosity": true,
       "default_verbosity": "low",
       "apply_patch_tool_type": null,
       "web_search_tool_type": "text_and_image",
-      "input_modalities": ["text", "image", "audio"],
+      "input_modalities": ["text", "image"],
       "supports_image_detail_original": true,
       "truncation_policy": {
         "mode": "tokens",
@@ -1312,8 +1312,8 @@
       "auto_compact_token_limit": null,
       "comp_hash": "3000",
       "default_reasoning_summary": "none",
-      "display_name": "Mistral Large 4",
-      "description": "Mistral reasoning model for coding and agent workflows",
+      "display_name": "Mistral 5 Nano",
+      "description": "Compact Mistral reasoning model for high-volume agent workflows",
       "default_reasoning_level": "high",
       "supported_reasoning_levels": [
         {
@@ -1321,12 +1321,12 @@
           "description": "Lightweight Reasoning"
         },
         {
-          "effort": "medium",
-          "description": "Balanced Reasoning"
-        },
-        {
           "effort": "high",
           "description": "Enhanced Reasoning"
+        },
+        {
+          "effort": "max",
+          "description": "Deep Reasoning"
         }
       ],
       "shell_type": "shell_command",

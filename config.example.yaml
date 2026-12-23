@@ -477,37 +477,19 @@ requests:
         params:
           output_config.effort: high
       - models:
-          - name: mistral-large-4
-            match:
-              - reasoning_effort: max
-        params:
-          reasoning_effort: high
-      - models:
-          - name: zai-glm-5-4
+          - name: mistral-5-flash
             match:
               - reasoning_effort: xhigh
-          - name: zai-glm-5-3-flash
-            match:
-              - reasoning_effort: xhigh
-          - name: deepseek-v4-1-flash-1017
+          - name: mistral-5-nano
             match:
               - reasoning_effort: xhigh
         params:
           reasoning_effort: max
       - models:
-          - name: mistral-large-4
-            match:
-              - reasoning_effort: xhigh
-        params:
-          reasoning_effort: high
-      - models:
-          - name: zai-glm-5-4
+          - name: mistral-5-flash
             match:
               - reasoning_effort: medium
-          - name: zai-glm-5-3-flash
-            match:
-              - reasoning_effort: medium
-          - name: deepseek-v4-1-flash-1017
+          - name: mistral-5-nano
             match:
               - reasoning_effort: medium
         params:
@@ -520,11 +502,9 @@ requests:
         params:
           access_programs.cyber: daybreak_blue
       - models:
-          - name: zai-glm-*
+          - name: mistral-5-flash
             protocol: openai
-          - name: deepseek-v4-1-flash-1017
-            protocol: openai
-          - name: mistral-large-4
+          - name: mistral-5-nano
             protocol: openai
         params:
           metadata.call_source: vibe_code
@@ -570,11 +550,9 @@ requests:
           - 'input.#(type=="reasoning" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"rs_*" && encrypted_content!%"smry_*")#'
           - 'input.#(type=="compaction" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"rs_*" && encrypted_content!%"smry_*")#'
       - models:
-          - name: zai-glm-*
+          - name: mistral-5-flash
             protocol: openai
-          - name: deepseek-v4-1-flash-1017
-            protocol: openai
-          - name: mistral-large-4
+          - name: mistral-5-nano
             protocol: openai
         params:
           - 'messages.#(role=="assistant")#.reasoning_content'
@@ -1336,9 +1314,9 @@ api-keys:
       keys:
         - api-key: __MISTRAL_API_KEY__
       models:
-        - name: zai-glm-5-4
-          alias: glm-5.4
-          display-name: GLM-5.4
+        - name: mistral-5-flash
+          alias: mistral-5-flash
+          display-name: Mistral 5 Flash
           max-context-length: 272000
           is-compat: true
           thinking:
@@ -1348,33 +1326,9 @@ api-keys:
               - high
               - medium
               - low
-        - name: zai-glm-5-3-flash
-          alias: glm-5.3-flash
-          display-name: GLM-5.3-Flash
-          max-context-length: 272000
-          is-compat: true
-          thinking:
-            levels:
-              - max
-              - xhigh
-              - high
-              - medium
-              - low
-        - name: deepseek-v4-1-flash-1017
-          alias: deepseek-v4.1-flash
-          display-name: DeepSeek V4.1 Flash 1017
-          max-context-length: 272000
-          is-compat: true
-          thinking:
-            levels:
-              - max
-              - xhigh
-              - high
-              - medium
-              - low
-        - name: mistral-large-4
-          alias: mistral-large-4-0
-          display-name: Mistral Large 4
+        - name: mistral-5-nano
+          alias: mistral-5-nano
+          display-name: Mistral 5 Nano
           max-context-length: 272000
           is-compat: true
           thinking:
