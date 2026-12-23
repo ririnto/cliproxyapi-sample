@@ -98,7 +98,8 @@ const readRouteModel = (raw: unknown) => {
     alias: readString(model.alias),
     isCompat: readIsCompat(isCompat),
     display_name: readString(model.display_name),
-    efforts: readList(model.efforts).map(readString)
+    efforts: readList(model.efforts).map(readString),
+    modes: readList(model.modes ?? []).map(readString)
   };
 };
 
@@ -297,7 +298,15 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
           "display-name": model.display_name,
           "max-context-length": routeWindows.get(model.alias),
           "is-compat": model.isCompat,
-          thinking: { levels: effortOrder }
+          thinking: {
+            levels: [
+              ...effortOrder,
+              ...(protocol === "claude" && model.modes.includes("persistent")
+                ? ["disabled"]
+                : [])
+            ],
+            ...(model.modes.length > 0 && { modes: model.modes })
+          }
         }))
       }))
     ])

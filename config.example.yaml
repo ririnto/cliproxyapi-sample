@@ -495,6 +495,17 @@ requests:
         params:
           reasoning_effort: high
       - models:
+          - name: glm-5.4
+            protocol: claude
+            match:
+              - output_config.effort: disabled
+          - name: glm-5.3-flash
+            protocol: claude
+            match:
+              - output_config.effort: disabled
+        params:
+          output_config.effort: max
+      - models:
           - name: gpt-6.1-sol
             protocol: codex
           - name: openai/gpt-6.1-sol
@@ -1296,6 +1307,9 @@ api-keys:
               - high
               - medium
               - low
+              - disabled
+            modes:
+              - persistent
         - name: glm-5.3-flash
           alias: glm-5.3-flash
           display-name: GLM-5.3-Flash
@@ -1308,6 +1322,9 @@ api-keys:
               - high
               - medium
               - low
+              - disabled
+            modes:
+              - persistent
   openai-compatibility:
     - name: mistral
       base-url: https://api.mistral.ai/v1

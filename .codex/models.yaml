@@ -53,6 +53,8 @@ models:
         description: Enhanced Reasoning
       - effort: max
         description: Deep Reasoning
+      - effort: persistent
+        description: Keep working on long-running tasks
     available_in_plans: []
     service_tiers: []
     additional_speed_tiers: []
@@ -74,6 +76,8 @@ models:
         description: Enhanced Reasoning
       - effort: max
         description: Deep Reasoning
+      - effort: persistent
+        description: Keep working on long-running tasks
     available_in_plans: []
     service_tiers: []
     additional_speed_tiers: []
