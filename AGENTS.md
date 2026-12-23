@@ -10,6 +10,8 @@ Use the [generator table](README.md#개발-검증) to find the source and regene
 For new picker entries or offline checks, follow the [picker policy](README.md#codex-선택기-정책).
 Review generated diffs for unrelated upstream changes.
 
+Write SQL keywords and unquoted identifiers in uppercase, preserving the declared SQLite cache schema and result labels shared by installed clients.
+
 ## Check changes
 
 Run `pnpm check` before handoff.

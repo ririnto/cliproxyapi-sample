@@ -417,11 +417,11 @@ const captureRecovery = (file: string, deadline: number) => {
 const restoreCopy = (copy: string, frames: number | null) => {
   using db = new DatabaseSync(copy, { timeout: 0 });
   let restored = false;
-  if (db.prepare("PRAGMA quick_check(1)").get()?.quick_check === "ok") {
+  if (db.prepare("PRAGMA QUICK_CHECK(1)").get()?.quick_check === "ok") {
     if (frames === null) {
       restored = true;
     } else {
-      const checkpoint = db.prepare("PRAGMA wal_checkpoint(FULL)").get();
+      const checkpoint = db.prepare("PRAGMA WAL_CHECKPOINT(FULL)").get();
       restored =
         checkpoint?.busy === 0 &&
         checkpoint.log === frames &&

@@ -120,7 +120,7 @@ const failureDelay = (ttl: number, failures: number) => {
 const readRow = (db: DatabaseSync, key: string) =>
   db
     .prepare(
-      "SELECT fetched_at, next_attempt_at, snapshot, lease_until, failures FROM usage WHERE cache_key = ?"
+      "SELECT FETCHED_AT, NEXT_ATTEMPT_AT, SNAPSHOT, LEASE_UNTIL, FAILURES FROM USAGE WHERE CACHE_KEY = ?"
     )
     .get(key);
 
@@ -179,17 +179,17 @@ const rememberUsage = (
     const fallback = fallbackFile(file);
     closeSync(openSync(fallback, "a", 0o600));
     using db = new DatabaseSync(fallback, { timeout: PUBLISH_WAIT_MS });
-    if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal") {
-      db.exec("PRAGMA journal_mode = WAL");
+    if (db.prepare("PRAGMA JOURNAL_MODE").get()?.journal_mode !== "wal") {
+      db.exec("PRAGMA JOURNAL_MODE = WAL");
     }
     db.exec(fallbackSchema);
     db.prepare(`
-      INSERT INTO snapshots (cache_key, fetched_at, snapshot)
+      INSERT INTO SNAPSHOTS (CACHE_KEY, FETCHED_AT, SNAPSHOT)
       VALUES (?, ?, ?)
-      ON CONFLICT (cache_key) DO UPDATE SET
-        fetched_at = excluded.fetched_at,
-        snapshot = excluded.snapshot
-      WHERE excluded.fetched_at > snapshots.fetched_at
+      ON CONFLICT (CACHE_KEY) DO UPDATE SET
+        FETCHED_AT = EXCLUDED.FETCHED_AT,
+        SNAPSHOT = EXCLUDED.SNAPSHOT
+      WHERE EXCLUDED.FETCHED_AT > SNAPSHOTS.FETCHED_AT
     `).run(key, fetchedAt, snapshot);
   } catch {
     if (process.env.STATUSLINE_DEBUG === "1") {
@@ -220,7 +220,7 @@ const readFallbackUsage = (
       timeout: 0
     });
     const row = db
-      .prepare("SELECT fetched_at, snapshot FROM snapshots WHERE cache_key = ?")
+      .prepare("SELECT FETCHED_AT, SNAPSHOT FROM SNAPSHOTS WHERE CACHE_KEY = ?")
       .get(key);
     return readSnapshot(row, now, maxAge);
   } catch {
@@ -313,9 +313,9 @@ const claimRefresh = (
       row = readRow(db, key);
       if (
         codex &&
-        db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal"
+        db.prepare("PRAGMA JOURNAL_MODE").get()?.journal_mode !== "wal"
       ) {
-        db.exec("PRAGMA journal_mode = WAL");
+        db.exec("PRAGMA JOURNAL_MODE = WAL");
       }
       const clock = Date.now();
       if (
@@ -328,12 +328,12 @@ const claimRefresh = (
         claimed =
           db
             .prepare(`
-            INSERT INTO usage (cache_key, next_attempt_at, lease_token, lease_until)
+            INSERT INTO USAGE (CACHE_KEY, NEXT_ATTEMPT_AT, LEASE_TOKEN, LEASE_UNTIL)
             VALUES (?, 0, ?, ?)
-            ON CONFLICT (cache_key) DO UPDATE SET
-              lease_token = excluded.lease_token,
-              lease_until = excluded.lease_until
-            WHERE usage.next_attempt_at <= ? AND usage.lease_until <= ?
+            ON CONFLICT (CACHE_KEY) DO UPDATE SET
+              LEASE_TOKEN = EXCLUDED.LEASE_TOKEN,
+              LEASE_UNTIL = EXCLUDED.LEASE_UNTIL
+            WHERE USAGE.NEXT_ATTEMPT_AT <= ? AND USAGE.LEASE_UNTIL <= ?
           `)
             .run(key, token, clock + REFRESH_LEASE_MS, now, clock).changes ===
           1;
@@ -370,14 +370,14 @@ const finishRefresh = (
     return store.use("publish", (db) => {
       const result = db
         .prepare(`
-        UPDATE usage SET
-          fetched_at = COALESCE(?, fetched_at),
-          snapshot = COALESCE(?, snapshot),
-          next_attempt_at = MAX(next_attempt_at, ?),
-          lease_token = NULL,
-          lease_until = 0,
-          failures = CASE WHEN ? THEN failures + 1 ELSE 0 END
-        WHERE cache_key = ? AND lease_token = ? AND (lease_until > ? OR ?)
+        UPDATE USAGE SET
+          FETCHED_AT = COALESCE(?, FETCHED_AT),
+          SNAPSHOT = COALESCE(?, SNAPSHOT),
+          NEXT_ATTEMPT_AT = MAX(NEXT_ATTEMPT_AT, ?),
+          LEASE_TOKEN = NULL,
+          LEASE_UNTIL = 0,
+          FAILURES = CASE WHEN ? THEN FAILURES + 1 ELSE 0 END
+        WHERE CACHE_KEY = ? AND LEASE_TOKEN = ? AND (LEASE_UNTIL > ? OR ?)
       `)
         .run(
           snapshot === null ? null : now,
