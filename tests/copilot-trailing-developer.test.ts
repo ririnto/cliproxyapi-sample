@@ -30,6 +30,8 @@ interface UpstreamRequest {
   model: string;
   messages: unknown[];
   stream?: boolean;
+  reasoningEffort?: unknown;
+  metadata?: unknown;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -47,7 +49,9 @@ const parseUpstreamRequest = (text: string): UpstreamRequest => {
   return {
     model: value.model,
     stream: value.stream === true,
-    messages: value.messages.map((message: unknown) => message)
+    messages: value.messages.map((message: unknown) => message),
+    reasoningEffort: value.reasoning_effort,
+    metadata: value.metadata
   };
 };
 
@@ -173,12 +177,21 @@ const proxy = async (t: TestContext, upstreamPort: number) => {
   if (!isRecord(parsed) || !isRecord(parsed.requests)) {
     throw new Error("config.example.yaml has no requests");
   }
+  const apiKeys = parsed["api-keys"];
+  const compatible = isRecord(apiKeys)
+    ? apiKeys["openai-compatibility"]
+    : undefined;
+  const mistral: unknown = Array.isArray(compatible)
+    ? compatible.find(
+        (route: unknown) => isRecord(route) && route.name === "mistral"
+      )
+    : undefined;
+  if (!isRecord(mistral) || !Array.isArray(mistral.models)) {
+    throw new Error("config.example.yaml has no Mistral models");
+  }
   const port = await freePort();
   const configFile = path.join(directory.path, "config.yaml");
-  const provider = (
-    name: string,
-    models: { name: string; alias: string }[]
-  ) => ({
+  const provider = (name: string, models: unknown[]) => ({
     name,
     "base-url": `http://127.0.0.1:${upstreamPort}/v1`,
     keys: [{ "api-key": "upstream-test-key" }],
@@ -201,7 +214,8 @@ const proxy = async (t: TestContext, upstreamPort: number) => {
             { name: "github_copilot/gpt-6.2-sol", alias: "gpt-6.2-sol" }
           ]),
           provider("mistral", [
-            { name: "mistral-small", alias: "mistral-small" }
+            { name: "mistral-small", alias: "mistral-small" },
+            ...mistral.models.map((model: unknown) => model)
           ])
         ]
       },
@@ -234,11 +248,21 @@ const proxy = async (t: TestContext, upstreamPort: number) => {
     150
   );
   assert.ok(ready, `proxy did not start:\n${log}`);
-  const send = async (model: string, messages: Message[], stream = false) => {
+  const send = async (
+    model: string,
+    messages: Message[],
+    stream = false,
+    reasoningEffort?: string
+  ) => {
     const response = await fetch(`${base}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages, stream })
+      body: JSON.stringify({
+        model,
+        messages,
+        stream,
+        reasoning_effort: reasoningEffort
+      })
     });
     assert.equal(response.status, 200, await response.clone().text());
     return { text: await response.text() };
@@ -356,6 +380,39 @@ await suite(
         const withTools = [...environment, ...toolTurn];
         await send("gpt-6.2-sol", withTools);
         assert.deepEqual(recorded.at(-1)?.messages, withTools);
+      }
+    );
+
+    await it(
+      "maps Mistral reasoning efforts and accounts for Vibe requests",
+      { skip },
+      async (t) => {
+        const { recorded, send } = await setup(t);
+        const cases = ["mistral-5-flash", "mistral-5-nano"].flatMap((model) =>
+          Object.entries({
+            low: "low",
+            medium: "high",
+            high: "high",
+            xhigh: "max",
+            max: "max"
+          }).map(([requested, expected]) => ({ model, requested, expected }))
+        );
+        await Promise.all(
+          cases.map(async ({ model, requested, expected }) => {
+            const messages: Message[] = [{ role: "user", content: requested }];
+            await send(model, messages, false, requested);
+            const request = recorded.find(
+              (item) =>
+                item.model === model &&
+                item.messages.some(
+                  (message) =>
+                    isRecord(message) && message.content === requested
+                )
+            );
+            assert.equal(request?.reasoningEffort, expected);
+            assert.deepEqual(request?.metadata, { call_source: "vibe_code" });
+          })
+        );
       }
     );
 

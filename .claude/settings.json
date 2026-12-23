@@ -237,9 +237,6 @@
       "effortLevel": "low",
       "maxEffortLevel": "medium"
     },
-    "deepseek-v4.1-flash": {
-      "autoCompactWindow": 372000
-    },
     "gemini-4-neon": {
       "autoCompactWindow": 372000,
       "effortLevel": "medium",
@@ -291,8 +288,11 @@
     "mai-code-2-flash": {
       "autoCompactWindow": 372000
     },
-    "mistral-large-4-0": {
-      "autoCompactWindow": 372000
+    "mistral-5-flash": {
+      "autoCompactWindow": 272000
+    },
+    "mistral-5-nano": {
+      "autoCompactWindow": 272000
     },
     "nemotron-3.5-lightning": {
       "autoCompactWindow": 372000

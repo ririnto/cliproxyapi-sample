@@ -59,11 +59,9 @@
             params:
               access_programs.cyber: daybreak_blue
           - models:
-              - name: zai-glm-*
+              - name: mistral-5-flash
                 protocol: openai
-              - name: deepseek-v4-1-flash-1017
-                protocol: openai
-              - name: mistral-large-4
+              - name: mistral-5-nano
                 protocol: openai
             params:
               metadata.call_source: vibe_code
@@ -109,11 +107,9 @@
               - 'input.#(type=="reasoning" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"rs_*" && encrypted_content!%"smry_*")#'
               - 'input.#(type=="compaction" && encrypted_content%"?*" && encrypted_content!%"gAAAA*" && encrypted_content!%"rsn_*" && encrypted_content!%"rs_*" && encrypted_content!%"smry_*")#'
           - models:
-              - name: zai-glm-*
+              - name: mistral-5-flash
                 protocol: openai
-              - name: deepseek-v4-1-flash-1017
-                protocol: openai
-              - name: mistral-large-4
+              - name: mistral-5-nano
                 protocol: openai
             params:
               - 'messages.#(role=="assistant")#.reasoning_content'

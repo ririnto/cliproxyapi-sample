@@ -82,10 +82,13 @@ models:
     apply_patch_tool_type: null
     tool_mode: direct
     default_reasoning_level: low
-  - slug: deepseek-v4.1-flash
+  - slug: mistral-5-flash
+    input_modalities:
+      - text
+      - image
     context_window: 272000
-    display_name: DeepSeek V4.1 Flash 1017
-    description: DeepSeek reasoning model for coding and agent workflows
+    display_name: Mistral 5 Flash
+    description: Mistral reasoning model for coding and agent workflows
     max_context_window: 1048576
     default_reasoning_level: high
     supported_reasoning_levels:
@@ -102,19 +105,22 @@ models:
     apply_patch_tool_type: null
     tool_mode: direct
     prefer_websockets: false
-  - slug: mistral-large-4-0
+  - slug: mistral-5-nano
+    input_modalities:
+      - text
+      - image
     context_window: 272000
-    display_name: Mistral Large 4
-    description: Mistral reasoning model for coding and agent workflows
+    display_name: Mistral 5 Nano
+    description: Compact Mistral reasoning model for high-volume agent workflows
     max_context_window: 1048576
     default_reasoning_level: high
     supported_reasoning_levels:
       - effort: low
         description: Lightweight Reasoning
-      - effort: medium
-        description: Balanced Reasoning
       - effort: high
         description: Enhanced Reasoning
+      - effort: max
+        description: Deep Reasoning
     available_in_plans: []
     service_tiers: []
     additional_speed_tiers: []
