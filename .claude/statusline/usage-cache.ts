@@ -230,7 +230,7 @@ const readFallbackUsage = (
 
 type ConnectionMode = "read" | "claim" | "publish";
 
-export interface UsageStore {
+interface UsageStore {
   use: <T>(mode: ConnectionMode, operation: (db: DatabaseSync) => T) => T;
   remember: (key: string, fetchedAt: number, snapshot: string) => void;
   recover: (
@@ -501,11 +501,8 @@ const fetchUsage = async <T>(
   return { snapshot, retryAt };
 };
 
-export const createUsageCache =
-  (
-    codex: boolean,
-    openStore: (file: string) => UsageStore
-  ): UsageRuntime["withUsageCache"] =>
+const createUsageCache =
+  (codex: boolean): UsageRuntime["withUsageCache"] =>
   async (provider, credentialIdentity, options, fetchSnapshot) => {
     if (options.cache === false || !/^[a-z0-9_-]+$/u.test(provider)) {
       return await fetchSnapshot(options);
@@ -517,7 +514,7 @@ export const createUsageCache =
     const ttl = isFiniteNumber(options.cacheTtlMs)
       ? Math.max(0, options.cacheTtlMs)
       : DEFAULT_USAGE_CACHE_TTL_MS;
-    const store = openStore(
+    const store = fileStore(
       path.join(
         options.cacheDir ??
           path.join(options.home ?? homedir(), ".cache", "statusline"),
@@ -571,5 +568,5 @@ export const createUsageCache =
     return refreshed ?? cached;
   };
 
-export const withUsageCache = createUsageCache(false, fileStore);
-export const withCodexUsageCache = createUsageCache(true, fileStore);
+export const withUsageCache = createUsageCache(false);
+export const withCodexUsageCache = createUsageCache(true);
