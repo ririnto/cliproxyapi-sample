@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { text } from "node:stream/consumers";
 import type { TestContext } from "node:test";
 import { it, suite } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { isMap, isSeq, parseDocument, stringify } from "yaml";
 
@@ -743,4 +744,69 @@ await suite("model generators", { concurrency: 2 }, async () => {
     );
     assert.equal(fs.existsSync(output), false);
   });
+});
+
+await it("checks OAuth route visibility against the TLA+ model", (t) => {
+  const cwd = proxyFixture(t);
+  const source = "copilot/source";
+  const alias = "shared";
+  const observations = [];
+  for (const fork of [false, true]) {
+    for (const excluded of [[], [source], [`${source}-next`], ["*"]]) {
+      for (const peerDisabled of [false, true]) {
+        const oauth = {
+          "model-alias": {
+            copilot: [{ name: source, alias, fork }],
+            claude: [{ name: "fallback", alias }]
+          },
+          "excluded-models": {
+            copilot: excluded,
+            claude: peerDisabled ? ["*"] : []
+          }
+        };
+        fs.writeFileSync(
+          path.join(cwd, "config.example.yaml"),
+          stringify({ oauth })
+        );
+        for (const query of [alias, source, "missing"]) {
+          const {
+            status: code,
+            stdout,
+            stderr
+          } = spawnSync(
+            process.execPath,
+            ["cliproxyapi/explain-route.ts", query],
+            { cwd, encoding: "utf-8" }
+          );
+          assert.equal(stderr, "");
+          const output: unknown = JSON.parse(stdout, (key, value: unknown) =>
+            key === "priority" ? undefined : value
+          );
+          observations.push({
+            input: { fork, excluded, peerDisabled, query },
+            code,
+            output
+          });
+        }
+      }
+    }
+  }
+  fs.writeFileSync(path.join(cwd, "routes.json"), JSON.stringify(observations));
+  for (const file of ["OAuthRoutes.tla", "OAuthRoutes.cfg"]) {
+    fs.copyFileSync(path.join(import.meta.dirname, file), path.join(cwd, file));
+  }
+  execFileSync(
+    process.execPath,
+    [
+      fileURLToPath(import.meta.resolve("@tlaplus-plugin/cli/tlc")),
+      "-workers",
+      "1",
+      "-noGenerateSpecTE",
+      "OAuthRoutes"
+    ],
+    {
+      cwd,
+      stdio: "inherit"
+    }
+  );
 });
