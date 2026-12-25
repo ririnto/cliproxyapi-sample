@@ -459,4 +459,8 @@ pnpm check
 
 [CI](.github/workflows/checks.yml)만으로는 로컬 테스트 실행 여부를 확인할 수 없다.
 
+`pnpm check`는 [OAuth 경로 모델](tests/OAuthRoutes.tla)과 `explain:route`의 실제 출력과 종료 코드를 TLC로 대조한다.
+두 공급자가 별칭을 공유할 때 `fork`, 제외 목록, 공급자 비활성화와 요청 ID를 조합한 48가지 경우를 검사한다.
+의존성을 설치한 뒤 `node --test --test-name-pattern=TLA tests/model-catalog.test.ts`로 이 검사만 오프라인에서 실행할 수 있다.
+
 다른 저장소에서 재사용하려면 [Codex 카탈로그 생성기 복사](docs/copy-model-catalog.md)와 [Markdown 규칙 복사](docs/copy-markdown-rules.md)를 참고한다.
