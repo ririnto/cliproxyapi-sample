@@ -84,7 +84,10 @@ const oauthRoutes = (oauth: Record<string, unknown>, alias: string) => {
     const names = new Set<string>();
     const entries = rows(aliases[provider] ?? []);
     for (const entry of entries) {
-      if (entry.alias === alias) {
+      if (
+        entry.alias === alias ||
+        (entry.fork === true && entry.name === alias)
+      ) {
         names.add(identifier(entry.name));
       }
     }

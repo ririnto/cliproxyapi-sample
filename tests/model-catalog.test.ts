@@ -631,6 +631,24 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.ok(!fs.existsSync(path.join(cwd, "config.example.yaml")));
   });
 
+  await it("keeps the original OAuth route for forked aliases without settings", async (t) => {
+    const cwd = proxyFixture(t);
+    const file = path.join(cwd, "config.example.yaml");
+    const model = "copilot/source";
+    const alias = "public";
+    const routes = [{ provider: "copilot", model, priority: null }];
+    const entry = { name: model, alias, fork: false };
+    const oauth = { "model-alias": { copilot: [entry] } };
+    fs.writeFileSync(file, stringify({ oauth }));
+    await checkRoute(cwd, model, "unknown", []);
+    await checkRoute(cwd, alias, "resolved", routes);
+
+    entry.fork = true;
+    fs.writeFileSync(file, stringify({ oauth }));
+    await checkRoute(cwd, model, "resolved", routes);
+    await checkRoute(cwd, alias, "resolved", routes);
+  });
+
   await it("honors whole-provider OAuth exclusions without hiding other routes", async (t) => {
     const cwd = proxyFixture(t);
     const file = path.join(cwd, "config.example.yaml");
