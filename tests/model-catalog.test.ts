@@ -116,7 +116,10 @@ const generateProxy = async (
       ].map((model) => ({
         ...model,
         context_window: 272_000,
-        max_context_window: 872_000
+        max_context_window: 872_000,
+        supported_reasoning_levels: [
+          { effort: "medium", description: "Balanced" }
+        ]
       }))
     })
   );

@@ -78,6 +78,7 @@ await it(
       fs.readFileSync(path.join(root, samplePath), "utf-8")
     );
     assert.ok(isRecord(sample));
+    const upstreamNames = new Map<string, string>();
     const configFile = path.join(directory.path, "config.yaml");
     fs.writeFileSync(
       configFile,
@@ -118,13 +119,12 @@ await it(
                           isRecord(entry) && entry.alias === id
                       )
                     : undefined;
-                return isRecord(configuredModel)
+                const configured = isRecord(configuredModel)
                   ? configuredModel
-                  : {
-                      name: `openai/${id}`,
-                      alias: id,
-                      thinking: providerModel.thinking
-                    };
+                  : { name: id, alias: id, thinking: providerModel.thinking };
+                assert.equal(typeof configured.name, "string");
+                upstreamNames.set(id, String(configured.name));
+                return configured;
               })
             }
           ]
@@ -161,6 +161,51 @@ await it(
     };
     const ready = await waitFor(100);
     assert.ok(ready, logs);
+    const waitForCatalog = async (attempts: number): Promise<unknown> => {
+      const listing = await fetch(`${base}/v1/models?client_version=0.180.0`);
+      const listed: unknown = await listing.json();
+      const models: unknown[] =
+        isRecord(listed) && Array.isArray(listed.models) ? listed.models : [];
+      const active = ["gpt-6.1-terra", "gpt-6.1-sol"].every((id) =>
+        models.some(
+          (model) =>
+            isRecord(model) &&
+            model.slug === id &&
+            Array.isArray(model.supported_reasoning_levels) &&
+            model.supported_reasoning_levels.some(
+              (level: unknown) =>
+                isRecord(level) && level.effort === "persistent"
+            )
+        )
+      );
+      if (active || attempts === 0) {
+        return listed;
+      }
+      await delay(100);
+      return await waitForCatalog(attempts - 1);
+    };
+    const listed = await waitForCatalog(50);
+    assert.ok(isRecord(listed) && Array.isArray(listed.models));
+    for (const id of ["gpt-6.1-terra", "gpt-6.1-sol"]) {
+      const model: unknown = listed.models.find(
+        (entry: unknown) => isRecord(entry) && entry.slug === id
+      );
+      assert.ok(
+        isRecord(model) && Array.isArray(model.supported_reasoning_levels)
+      );
+      assert.ok(
+        model.supported_reasoning_levels.some(
+          (level: unknown) => isRecord(level) && level.effort === "persistent"
+        ),
+        `${id} is missing runtime persistent support`
+      );
+      assert.ok(
+        isRecord(model.model_messages) &&
+          isRecord(model.model_messages.persistent_turn_budget),
+        `${id} is missing its runtime turn budget`
+      );
+    }
+
     const cases = modelIds.flatMap((model) =>
       ["low", "medium", "high", "xhigh", "max", "disabled"]
         .filter((effort) => model !== "gpt-6.2-sol" || effort !== "disabled")
@@ -190,7 +235,7 @@ await it(
         effort === "disabled" ? "medium" : effort,
         `${model}/${effort}`
       );
-      assert.equal(captured.model, `openai/${model}`);
+      assert.equal(captured.model, upstreamNames.get(model));
       await sendCases(index + 1);
     };
     await sendCases();

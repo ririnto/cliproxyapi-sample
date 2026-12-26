@@ -116,3 +116,46 @@ export const withPersistentModels = <T extends Model>(
     };
   });
 };
+
+export const proxyCodexModels = (
+  models: Model[],
+  policy: unknown,
+  config: unknown
+) => {
+  const selected = persistentSlugs(policy);
+  const native = withPersistentModels(models, policy).map((model) => {
+    const messages = model.model_messages;
+    return typeof model.base_instructions !== "string" &&
+      isRecord(messages) &&
+      typeof messages.instructions_template === "string"
+      ? { ...model, base_instructions: messages.instructions_template }
+      : model;
+  });
+  const bySlug = new Map(native.map((model) => [model.slug, model]));
+  const apiKeys =
+    isRecord(config) && isRecord(config["api-keys"])
+      ? config["api-keys"]
+      : undefined;
+  const groups: unknown[] =
+    apiKeys && Array.isArray(apiKeys.codex) ? apiKeys.codex : [];
+  for (const group of groups) {
+    if (isRecord(group) && Array.isArray(group.models)) {
+      for (const model of group.models) {
+        if (
+          isRecord(model) &&
+          typeof model.alias === "string" &&
+          typeof model.name === "string" &&
+          selected.has(model.alias) &&
+          !bySlug.has(model.name)
+        ) {
+          const source = bySlug.get(model.alias);
+          if (!source) {
+            throw new Error(`Missing native template for ${model.alias}`);
+          }
+          bySlug.set(model.name, { ...source, slug: model.name });
+        }
+      }
+    }
+  }
+  return [...bySlug.values()];
+};
