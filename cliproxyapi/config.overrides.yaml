@@ -1,3 +1,9 @@
+- anchor: '  catalog: ""'
+  comment: true
+  insert: "  catalog: /absolute/path/to/.codex/proxy_provider_catalog.json"
+- anchor: '  codex-catalog: ""'
+  replace: true
+  insert: "  codex-catalog: /absolute/path/to/.codex/proxy_model_catalog.json"
 - anchor: "    request-retry: 3"
   comment: true
   insert: "    request-retry: 1"
@@ -51,6 +57,27 @@
       payload:
         override:
           # @effort-overrides
+          - models:
+              - name: gpt-6.1-terra
+                match:
+                  - reasoning.effort: disabled
+              - name: openai/gpt-6.1-terra
+                match:
+                  - reasoning.effort: disabled
+              - name: gpt-6.1-sol
+                match:
+                  - reasoning.effort: disabled
+              - name: openai/gpt-6.1-sol
+                match:
+                  - reasoning.effort: disabled
+              - name: copilot/gpt-6.1-terra
+                match:
+                  - reasoning.effort: disabled
+              - name: github_copilot/gpt-6.1-terra
+                match:
+                  - reasoning.effort: disabled
+            params:
+              reasoning.effort: medium
           - models:
               - name: glm-5.4
                 protocol: claude

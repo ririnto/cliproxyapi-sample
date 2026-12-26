@@ -1,3 +1,7 @@
+models:
+  catalog: ""
+  codex-catalog: ""
+
 server:
   host: ""
 
