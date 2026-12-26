@@ -37,23 +37,31 @@ const exclusionList = (value: unknown = []): unknown[] => {
   return value;
 };
 
-const matchesExclusion = (value: unknown, model: string) => {
-  if (typeof value !== "string") {
+// Go uses simple lowercase mapping, which maps dotted capital I to one rune.
+const lowercaseModelId = (id: string) =>
+  Array.from(id, (character) =>
+    character === "\u0130" ? "i" : character.toLowerCase()
+  ).join("");
+
+const matchesExclusion = (pattern: unknown, modelId: string) => {
+  if (typeof pattern !== "string") {
     return false;
   }
-  const [prefix, ...segments] = value.trim().toLowerCase().split("*");
+  const [prefix, ...segments] = lowercaseModelId(
+    pattern.replaceAll(/^\p{White_Space}+|\p{White_Space}+$/gu, "")
+  ).split("*");
   const suffix = segments.pop();
   if (suffix === undefined) {
-    return prefix === model;
+    return prefix === modelId;
   }
   if (
-    prefix.length + suffix.length > model.length ||
-    !model.startsWith(prefix) ||
-    !model.endsWith(suffix)
+    prefix.length + suffix.length > modelId.length ||
+    !modelId.startsWith(prefix) ||
+    !modelId.endsWith(suffix)
   ) {
     return false;
   }
-  const middle = model.slice(prefix.length, model.length - suffix.length);
+  const middle = modelId.slice(prefix.length, modelId.length - suffix.length);
   let offset = 0;
   for (const segment of segments) {
     const index = middle.indexOf(segment, offset);
@@ -68,7 +76,7 @@ const matchesExclusion = (value: unknown, model: string) => {
 const apiRoutes = (config: Record<string, unknown>, alias: string) => {
   const routes: Route[] = [];
   let disabled = false;
-  const modelId = alias.toLowerCase();
+  const modelId = lowercaseModelId(alias);
   for (const [family, groups] of Object.entries(
     mapping(config["api-keys"] ?? {})
   )) {
@@ -90,8 +98,8 @@ const apiRoutes = (config: Record<string, unknown>, alias: string) => {
             : exclusionList(
                 key["excluded-models"] ?? group["excluded-models"] ?? []
               );
-          const excluded = exclusions.some((id) =>
-            matchesExclusion(id, modelId)
+          const excluded = exclusions.some((pattern) =>
+            matchesExclusion(pattern, modelId)
           );
           if (group.disabled === true || model.disabled === true || excluded) {
             disabled = true;

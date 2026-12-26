@@ -744,13 +744,25 @@ await suite("model generators", { concurrency: 2 }, async () => {
     - name: studio
       base-url: http://127.0.0.1:9
       keys: [{ api-key: fixture-key }]
-      excluded-models: [" TEAM.* ", "*-preview", "*flash*", "pool*tool*v2", "aba*aba", " EXACT "]
+      excluded-models:
+        - " TEAM.* "
+        - "*-preview"
+        - "*flash*"
+        - "pool*tool*v2"
+        - "aba*aba"
+        - " EXACT "
+        - "İOTA"
+        - "\\u0085nel\\u0085"
+        - "\\uFEFFbom\\uFEFF"
       models:
         - { name: upstream/team, alias: Team.pro }
         - { name: upstream/preview, alias: pro-preview }
         - { name: upstream/quick, alias: pro-flash-lite }
         - { name: upstream/pool, alias: pool-tool-v2 }
         - { name: upstream/exact, alias: exact }
+        - { name: upstream/iota, alias: iota }
+        - { name: upstream/nel, alias: nel }
+        - { name: upstream/bom, alias: bom }
         - { name: team.pro, alias: team-pro }
         - { name: upstream/stable, alias: pro-preview-stable }
         - { name: upstream/order, alias: pool-v2-tool }
@@ -762,13 +774,16 @@ await suite("model generators", { concurrency: 2 }, async () => {
       "pro-preview",
       "pro-flash-lite",
       "pool-tool-v2",
-      "exact"
+      "exact",
+      "iota",
+      "nel"
     ];
     const allowed = [
       ["team-pro", "team.pro"],
       ["pro-preview-stable", "upstream/stable"],
       ["pool-v2-tool", "upstream/order"],
-      ["ababa", "upstream/overlap"]
+      ["ababa", "upstream/overlap"],
+      ["bom", "upstream/bom"]
     ];
     await Promise.all([
       ...excluded.map(async (alias) => {
