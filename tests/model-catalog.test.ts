@@ -678,11 +678,72 @@ await suite("model generators", { concurrency: 2 }, async () => {
     await checkRoute(cwd, "unknown-model", "unknown", []);
   });
 
+  await it("matches API key exclusions against the client alias except for OpenAI compatibility", async (t) => {
+    const cwd = proxyFixture(t);
+    fs.writeFileSync(
+      path.join(cwd, "config.example.yaml"),
+      `api-keys:
+  gemini:
+    - name: studio
+      keys: [{ api-key: placeholder }]
+      excluded-models: [gemini-2.5-flash, pro]
+      models:
+        - { name: gemini-2.5-flash, alias: flash }
+        - { name: gemini-2.5-pro, alias: pro }
+  openai-compatibility:
+    - name: relay
+      base-url: https://example.invalid
+      keys: [{ api-key: placeholder, excluded-models: ["*"] }]
+      excluded-models: [chat]
+      models: [{ name: chat }]
+`
+    );
+    await checkRoute(cwd, "flash", "resolved", [
+      { provider: "studio", model: "gemini-2.5-flash", priority: 0 }
+    ]);
+    await checkRoute(cwd, "pro", "disabled", []);
+    await checkRoute(cwd, "chat", "resolved", [
+      { provider: "relay", model: "chat", priority: 0 }
+    ]);
+  });
+
+  await it("keeps a route once if any API key overrides inherited exclusions to allow it", async (t) => {
+    const cwd = proxyFixture(t);
+    fs.writeFileSync(
+      path.join(cwd, "config.example.yaml"),
+      `api-keys:
+  codex:
+    - name: primary
+      excluded-models: ["*"]
+      keys:
+        - { api-key: first }
+        - { api-key: second, excluded-models: null }
+        - { api-key: third, excluded-models: [sol] }
+      models:
+        - { name: gpt-6.2-sol, alias: sol }
+        - { name: gpt-6.3-astra, alias: astra }
+    - name: backup
+      excluded-models: ["*"]
+      keys:
+        - { api-key: fourth, excluded-models: [] }
+        - { api-key: fifth, excluded-models: [] }
+      models: [{ name: gpt-6-luna }]
+`
+    );
+    await checkRoute(cwd, "sol", "disabled", []);
+    await checkRoute(cwd, "astra", "resolved", [
+      { provider: "primary", model: "gpt-6.3-astra", priority: 0 }
+    ]);
+    await checkRoute(cwd, "gpt-6-luna", "resolved", [
+      { provider: "backup", model: "gpt-6-luna", priority: 0 }
+    ]);
+  });
+
   await it("orders enabled providers by priority and reports ties", async (t) => {
     const cwd = proxyFixture(t);
     const file = path.join(cwd, "config.example.yaml");
     const fixture = `api-keys:
-  openai-compatibility:
+  claude:
     - name: first
       base-url: https://example.invalid
       headers: { X-Fixture: ignored }
@@ -690,7 +751,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
       models: [{ name: a, alias: shared }, { name: c, alias: tied }]
     - name: second
       priority: 2
-      excluded-models: [excluded]
+      excluded-models: [tied]
       models: [{ name: b, alias: shared }, { name: excluded, alias: tied }]
     - name: third
       models: [{ name: d, alias: tied }]
