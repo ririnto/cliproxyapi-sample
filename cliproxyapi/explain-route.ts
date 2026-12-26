@@ -40,7 +40,9 @@ const exclusionList = (value: unknown = []): unknown[] => {
 const apiRoutes = (config: Record<string, unknown>, alias: string) => {
   const routes: Route[] = [];
   let disabled = false;
-  for (const groups of Object.values(mapping(config["api-keys"] ?? {}))) {
+  for (const [family, groups] of Object.entries(
+    mapping(config["api-keys"] ?? {})
+  )) {
     for (const group of rows(groups)) {
       for (const model of rows(group.models ?? [])) {
         if ((model.alias ?? model.name) === alias) {
@@ -48,11 +50,16 @@ const apiRoutes = (config: Record<string, unknown>, alias: string) => {
           if (typeof priority !== "number" || !Number.isSafeInteger(priority)) {
             throw new TypeError("Invalid priority");
           }
-          if (
-            group.disabled === true ||
-            model.disabled === true ||
-            exclusionList(group["excluded-models"]).includes(model.name)
-          ) {
+          const keys = rows(group.keys ?? []);
+          const excluded =
+            family !== "openai-compatibility" &&
+            (keys.length === 0 ? [group] : keys).every((key) => {
+              const exclusions = exclusionList(
+                key["excluded-models"] ?? group["excluded-models"] ?? []
+              );
+              return exclusions.includes("*") || exclusions.includes(alias);
+            });
+          if (group.disabled === true || model.disabled === true || excluded) {
             disabled = true;
           } else {
             routes.push({
