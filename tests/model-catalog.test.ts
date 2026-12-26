@@ -689,6 +689,33 @@ await suite("model generators", { concurrency: 2 }, async () => {
     await checkRoute(cwd, "unknown-model", "unknown", []);
   });
 
+  await it("applies OAuth wildcard exclusions to source models before aliases", async (t) => {
+    const cwd = proxyFixture(t);
+    const oauth = {
+      "model-alias": {
+        claude: [
+          { name: "claude-sonnet-5-6", alias: "public-sonnet", fork: true },
+          { name: "claude-opus-5-6", alias: "claude-sonnet-like-opus" },
+          { name: "claude-haiku-5-5", alias: "public-haiku" }
+        ]
+      },
+      "excluded-models": { claude: [" CLAUDE-SONNET-* ", "public-haiku"] }
+    };
+    fs.writeFileSync(
+      path.join(cwd, "config.example.yaml"),
+      stringify({ oauth })
+    );
+
+    await checkRoute(cwd, "public-sonnet", "disabled", []);
+    await checkRoute(cwd, "claude-sonnet-5-6", "disabled", []);
+    await checkRoute(cwd, "claude-sonnet-like-opus", "resolved", [
+      { provider: "claude", model: "claude-opus-5-6", priority: null }
+    ]);
+    await checkRoute(cwd, "public-haiku", "resolved", [
+      { provider: "claude", model: "claude-haiku-5-5", priority: null }
+    ]);
+  });
+
   await it("matches API key exclusions against the client alias except for OpenAI compatibility", async (t) => {
     const cwd = proxyFixture(t);
     fs.writeFileSync(

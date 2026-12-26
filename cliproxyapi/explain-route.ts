@@ -131,7 +131,6 @@ const oauthRoutes = (oauth: Record<string, unknown>, alias: string) => {
     ...excluded
   })) {
     const exclusions = exclusionList(excluded[provider]);
-    const providerDisabled = exclusions.includes("*");
     const names = new Set<string>();
     const entries = rows(aliases[provider] ?? []);
     for (const entry of entries) {
@@ -152,7 +151,8 @@ const oauthRoutes = (oauth: Record<string, unknown>, alias: string) => {
       disabled = true;
     }
     for (const model of names) {
-      if (providerDisabled || exclusions.includes(model)) {
+      const modelId = lowercaseModelId(model);
+      if (exclusions.some((pattern) => matchesExclusion(pattern, modelId))) {
         disabled = true;
       } else {
         routes.push({
