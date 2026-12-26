@@ -962,6 +962,46 @@ await suite("model generators", { concurrency: 2 }, async () => {
     assert.equal(fs.readFileSync(file, "utf-8"), fixture);
   });
 
+  await it("ranks a shared route by its highest eligible API key priority", async (t) => {
+    const cwd = proxyFixture(t);
+    fs.writeFileSync(
+      path.join(cwd, "config.example.yaml"),
+      `api-keys:
+  claude:
+    - name: primary
+      priority: -2
+      models: [{ name: claude-primary, alias: shared }]
+      keys:
+        - { api-key: excluded, priority: 50, excluded-models: [shared] }
+        - { api-key: high, priority: 7 }
+        - api-key: zero
+          priority: 0
+          models:
+            - { name: claude-primary, alias: shared }
+            - { name: claude-primary, alias: zero }
+        - api-key: inherited
+          priority: null
+          models:
+            - { name: claude-primary, alias: shared }
+            - { name: claude-primary, alias: inherited }
+    - name: fallback
+      priority: 3
+      models: [{ name: claude-fallback, alias: shared }]
+      keys: [{ api-key: backup }]
+`
+    );
+    await checkRoute(cwd, "shared", "resolved", [
+      { provider: "primary", model: "claude-primary", priority: 7 },
+      { provider: "fallback", model: "claude-fallback", priority: 3 }
+    ]);
+    await checkRoute(cwd, "zero", "resolved", [
+      { provider: "primary", model: "claude-primary", priority: 0 }
+    ]);
+    await checkRoute(cwd, "inherited", "resolved", [
+      { provider: "primary", model: "claude-primary", priority: -2 }
+    ]);
+  });
+
   await it("rejects invalid input without printing the sample or following links", async (t) => {
     const cwd = proxyFixture(t);
     const file = path.join(cwd, "config.example.yaml");

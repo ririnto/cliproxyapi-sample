@@ -76,6 +76,14 @@ const matchesExclusion = (pattern: unknown, modelId: string) => {
   return true;
 };
 
+const apiPriority = (keyPriority: unknown, groupPriority: unknown) => {
+  const priority = keyPriority ?? groupPriority ?? 0;
+  if (typeof priority !== "number" || !Number.isSafeInteger(priority)) {
+    throw new TypeError("Invalid priority");
+  }
+  return priority;
+};
+
 const apiRoutes = (config: Record<string, unknown>, alias: string) => {
   const routes: Route[] = [];
   let disabled = false;
@@ -106,10 +114,7 @@ const apiRoutes = (config: Record<string, unknown>, alias: string) => {
           })
           .filter((model) => model.alias === alias);
         for (const model of matches) {
-          const priority = group.priority ?? 0;
-          if (typeof priority !== "number" || !Number.isSafeInteger(priority)) {
-            throw new TypeError("Invalid priority");
-          }
+          const priority = apiPriority(key.priority, group.priority);
           const exclusions = compatible
             ? []
             : exclusionList(
@@ -122,11 +127,13 @@ const apiRoutes = (config: Record<string, unknown>, alias: string) => {
             disabled = true;
           } else {
             const name = identifier(model.name);
-            byModel.set(name, {
-              provider: identifier(group.name),
-              model: name,
-              priority
-            });
+            if (priority > (byModel.get(name)?.priority ?? -Infinity)) {
+              byModel.set(name, {
+                provider: identifier(group.name),
+                model: name,
+                priority
+              });
+            }
           }
         }
       }
