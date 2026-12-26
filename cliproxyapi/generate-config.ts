@@ -15,7 +15,10 @@ import {
 } from "yaml";
 
 import { selectModelVersions } from "../.codex/model-versions.ts";
-import { withPersistentProviderModels } from "../.codex/persistent-models.ts";
+import {
+  proxyCodexModels,
+  withPersistentProviderModels
+} from "../.codex/persistent-models.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const persistentPolicy: unknown = parseDocument(
@@ -400,6 +403,20 @@ const input = renderConfig(applyTemplate(upstream), catalog);
 const file = "config.example.yaml";
 for (const [output, inputText] of [
   [file, input],
+  [
+    ".codex/proxy_model_catalog.json",
+    JSON.stringify(
+      {
+        models: proxyCodexModels(
+          catalog,
+          persistentPolicy,
+          parseDocument(input).toJS()
+        )
+      },
+      null,
+      2
+    )
+  ],
   [
     ".codex/proxy_provider_catalog.json",
     JSON.stringify(providerCatalog, null, 2)

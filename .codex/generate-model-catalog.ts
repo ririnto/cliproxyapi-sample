@@ -430,15 +430,9 @@ const source: unknown = JSON.parse(
 if (!isRecord(source) || !isRecord(policy)) {
   throw new TypeError("Expected catalog and policy mappings");
 }
-const proxyModels = withPersistentModels(
-  [...indexModels(source).values()],
-  policy
-);
-for (const [file, catalog] of [
-  ["model_catalog.json", resolveModelCatalog(policy, source)],
-  ["proxy_model_catalog.json", { ...source, models: proxyModels }]
-] as const) {
-  const input = JSON.stringify(catalog, null, 2);
+const file = "model_catalog.json";
+const input = JSON.stringify(resolveModelCatalog(policy, source), null, 2);
+{
   using staging = fs.mkdtempDisposableSync(
     path.join(tmpdir(), "model-generation-")
   );

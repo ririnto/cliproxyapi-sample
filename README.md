@@ -78,8 +78,9 @@ Docker Desktop에서는 host networking을 먼저 활성화해야 한다.
 Persistent는 모델 이름 접미사나 일반 추론 강도가 아닙니다.
 
 대상 모델은 `.codex/models.yaml`의 `modes: [persistent]`에서 관리합니다.
-`pnpm generate:model-catalog`는 선택기와 원래 강도를 보존한 `proxy_model_catalog.json`을 생성합니다.
-`pnpm generate:cliproxyapi`는 라우트와 OAuth capability용 `proxy_provider_catalog.json`을 생성합니다.
+`pnpm generate:model-catalog`는 선택기를 생성합니다.
+`pnpm generate:cliproxyapi`는 라우트와 두 프록시 카탈로그를 생성합니다.
+`proxy_model_catalog.json`은 원래 강도와 라우트별 템플릿을 보존하고, `proxy_provider_catalog.json`은 OAuth capability를 제공합니다.
 두 프록시 카탈로그는 `.codex/`에 저장됩니다.
 설치할 때 파일을 복사하고 샘플의 `models.catalog`와 `models.codex-catalog`를 복사한 파일의 절대 경로로 바꿉니다.
 경로의 `~`나 환경 변수는 확장되지 않습니다.
