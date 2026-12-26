@@ -37,6 +37,9 @@ const exclusionList = (value: unknown = []): unknown[] => {
   return value;
 };
 
+const trimModelId = (id: string) =>
+  id.replaceAll(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+
 // Go uses simple lowercase mapping, which maps dotted capital I to one rune.
 const lowercaseModelId = (id: string) =>
   Array.from(id, (character) =>
@@ -47,9 +50,9 @@ const matchesExclusion = (pattern: unknown, modelId: string) => {
   if (typeof pattern !== "string") {
     return false;
   }
-  const [prefix, ...segments] = lowercaseModelId(
-    pattern.replaceAll(/^\p{White_Space}+|\p{White_Space}+$/gu, "")
-  ).split("*");
+  const [prefix, ...segments] = lowercaseModelId(trimModelId(pattern)).split(
+    "*"
+  );
   const suffix = segments.pop();
   if (suffix === undefined) {
     return prefix === modelId;
@@ -85,9 +88,23 @@ const apiRoutes = (config: Record<string, unknown>, alias: string) => {
       const keys = compatible ? [] : rows(group.keys ?? []);
       const byModel = new Map<string, Route>();
       for (const key of keys.length === 0 ? [group] : keys) {
-        const matches = rows(key.models ?? group.models ?? []).filter(
-          (model) => (model.alias ?? model.name) === alias
-        );
+        const matches = rows(key.models ?? group.models ?? [])
+          .map((model) => {
+            const name =
+              typeof model.name === "string"
+                ? trimModelId(model.name)
+                : model.name;
+            const configuredAlias =
+              typeof model.alias === "string"
+                ? trimModelId(model.alias) || undefined
+                : model.alias;
+            return {
+              name,
+              alias: configuredAlias ?? name,
+              disabled: model.disabled
+            };
+          })
+          .filter((model) => model.alias === alias);
         for (const model of matches) {
           const priority = group.priority ?? 0;
           if (typeof priority !== "number" || !Number.isSafeInteger(priority)) {

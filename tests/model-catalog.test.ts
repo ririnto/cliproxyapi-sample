@@ -716,6 +716,57 @@ await suite("model generators", { concurrency: 2 }, async () => {
     ]);
   });
 
+  await it("uses the source model ID when an API key alias is blank", async (t) => {
+    const cwd = proxyFixture(t);
+    fs.writeFileSync(
+      path.join(cwd, "config.example.yaml"),
+      `api-keys:
+  gemini:
+    - name: studio
+      base-url: http://127.0.0.1:9
+      keys: [{ api-key: fixture-key }]
+      excluded-models: ["fixture/block*"]
+      models:
+        - { name: fixture/omitted }
+        - { name: fixture/null, alias: null }
+        - { name: fixture/empty, alias: "" }
+        - { name: fixture/spaces, alias: " \\t " }
+        - { name: fixture/nel, alias: "\\u0085" }
+        - { name: fixture/blocked, alias: "" }
+        - { name: fixture/source, alias: public }
+        - { name: fixture/explicit, alias: " padded-alias " }
+        - { name: " fixture/padded-source ", alias: "" }
+  openai-compatibility:
+    - name: relay
+      base-url: http://127.0.0.1:9/v1
+      keys: [{ api-key: fixture-relay }]
+      models: [{ name: relay/empty, alias: "" }]
+`
+    );
+    const allowed = [
+      ["fixture/omitted", "fixture/omitted"],
+      ["fixture/null", "fixture/null"],
+      ["fixture/empty", "fixture/empty"],
+      ["fixture/spaces", "fixture/spaces"],
+      ["fixture/nel", "fixture/nel"],
+      ["fixture/padded-source", "fixture/padded-source"],
+      ["public", "fixture/source"],
+      ["padded-alias", "fixture/explicit"]
+    ];
+    await Promise.all(
+      allowed.map(async ([alias, model]) => {
+        await checkRoute(cwd, alias, "resolved", [
+          { provider: "studio", model, priority: 0 }
+        ]);
+      })
+    );
+    await checkRoute(cwd, "fixture/blocked", "disabled", []);
+    await checkRoute(cwd, "fixture/source", "unknown", []);
+    await checkRoute(cwd, "relay/empty", "resolved", [
+      { provider: "relay", model: "relay/empty", priority: 0 }
+    ]);
+  });
+
   await it("matches API key exclusions against the client alias except for OpenAI compatibility", async (t) => {
     const cwd = proxyFixture(t);
     fs.writeFileSync(
