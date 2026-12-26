@@ -37,9 +37,46 @@ const exclusionList = (value: unknown = []): unknown[] => {
   return value;
 };
 
+// Go uses simple lowercase mapping, which maps dotted capital I to one rune.
+const lowercaseModelId = (id: string) =>
+  Array.from(id, (character) =>
+    character === "\u0130" ? "i" : character.toLowerCase()
+  ).join("");
+
+const matchesExclusion = (pattern: unknown, modelId: string) => {
+  if (typeof pattern !== "string") {
+    return false;
+  }
+  const [prefix, ...segments] = lowercaseModelId(
+    pattern.replaceAll(/^\p{White_Space}+|\p{White_Space}+$/gu, "")
+  ).split("*");
+  const suffix = segments.pop();
+  if (suffix === undefined) {
+    return prefix === modelId;
+  }
+  if (
+    prefix.length + suffix.length > modelId.length ||
+    !modelId.startsWith(prefix) ||
+    !modelId.endsWith(suffix)
+  ) {
+    return false;
+  }
+  const middle = modelId.slice(prefix.length, modelId.length - suffix.length);
+  let offset = 0;
+  for (const segment of segments) {
+    const index = middle.indexOf(segment, offset);
+    if (index === -1) {
+      return false;
+    }
+    offset = index + segment.length;
+  }
+  return true;
+};
+
 const apiRoutes = (config: Record<string, unknown>, alias: string) => {
   const routes: Route[] = [];
   let disabled = false;
+  const modelId = lowercaseModelId(alias);
   for (const [family, groups] of Object.entries(
     mapping(config["api-keys"] ?? {})
   )) {
@@ -61,7 +98,9 @@ const apiRoutes = (config: Record<string, unknown>, alias: string) => {
             : exclusionList(
                 key["excluded-models"] ?? group["excluded-models"] ?? []
               );
-          const excluded = exclusions.some((id) => id === "*" || id === alias);
+          const excluded = exclusions.some((pattern) =>
+            matchesExclusion(pattern, modelId)
+          );
           if (group.disabled === true || model.disabled === true || excluded) {
             disabled = true;
           } else {
