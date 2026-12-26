@@ -37,9 +37,38 @@ const exclusionList = (value: unknown = []): unknown[] => {
   return value;
 };
 
+const matchesExclusion = (value: unknown, model: string) => {
+  if (typeof value !== "string") {
+    return false;
+  }
+  const [prefix, ...segments] = value.trim().toLowerCase().split("*");
+  const suffix = segments.pop();
+  if (suffix === undefined) {
+    return prefix === model;
+  }
+  if (
+    prefix.length + suffix.length > model.length ||
+    !model.startsWith(prefix) ||
+    !model.endsWith(suffix)
+  ) {
+    return false;
+  }
+  const middle = model.slice(prefix.length, model.length - suffix.length);
+  let offset = 0;
+  for (const segment of segments) {
+    const index = middle.indexOf(segment, offset);
+    if (index === -1) {
+      return false;
+    }
+    offset = index + segment.length;
+  }
+  return true;
+};
+
 const apiRoutes = (config: Record<string, unknown>, alias: string) => {
   const routes: Route[] = [];
   let disabled = false;
+  const modelId = alias.toLowerCase();
   for (const [family, groups] of Object.entries(
     mapping(config["api-keys"] ?? {})
   )) {
@@ -61,7 +90,9 @@ const apiRoutes = (config: Record<string, unknown>, alias: string) => {
             : exclusionList(
                 key["excluded-models"] ?? group["excluded-models"] ?? []
               );
-          const excluded = exclusions.some((id) => id === "*" || id === alias);
+          const excluded = exclusions.some((id) =>
+            matchesExclusion(id, modelId)
+          );
           if (group.disabled === true || model.disabled === true || excluded) {
             disabled = true;
           } else {

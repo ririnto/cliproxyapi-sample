@@ -735,6 +735,53 @@ await suite("model generators", { concurrency: 2 }, async () => {
     ]);
   });
 
+  await it("matches API key exclusion patterns against client-facing model IDs", async (t) => {
+    const cwd = proxyFixture(t);
+    fs.writeFileSync(
+      path.join(cwd, "config.example.yaml"),
+      `api-keys:
+  gemini:
+    - name: studio
+      base-url: http://127.0.0.1:9
+      keys: [{ api-key: fixture-key }]
+      excluded-models: [" TEAM.* ", "*-preview", "*flash*", "pool*tool*v2", "aba*aba", " EXACT "]
+      models:
+        - { name: upstream/team, alias: Team.pro }
+        - { name: upstream/preview, alias: pro-preview }
+        - { name: upstream/quick, alias: pro-flash-lite }
+        - { name: upstream/pool, alias: pool-tool-v2 }
+        - { name: upstream/exact, alias: exact }
+        - { name: team.pro, alias: team-pro }
+        - { name: upstream/stable, alias: pro-preview-stable }
+        - { name: upstream/order, alias: pool-v2-tool }
+        - { name: upstream/overlap, alias: ababa }
+`
+    );
+    const excluded = [
+      "Team.pro",
+      "pro-preview",
+      "pro-flash-lite",
+      "pool-tool-v2",
+      "exact"
+    ];
+    const allowed = [
+      ["team-pro", "team.pro"],
+      ["pro-preview-stable", "upstream/stable"],
+      ["pool-v2-tool", "upstream/order"],
+      ["ababa", "upstream/overlap"]
+    ];
+    await Promise.all([
+      ...excluded.map(async (alias) => {
+        await checkRoute(cwd, alias, "disabled", []);
+      }),
+      ...allowed.map(async ([alias, model]) => {
+        await checkRoute(cwd, alias, "resolved", [
+          { provider: "studio", model, priority: 0 }
+        ]);
+      })
+    ]);
+  });
+
   await it("keeps a route once if any API key overrides inherited exclusions to allow it", async (t) => {
     const cwd = proxyFixture(t);
     fs.writeFileSync(
