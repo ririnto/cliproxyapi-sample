@@ -40,29 +40,41 @@ const exclusionList = (value: unknown = []): unknown[] => {
 const apiRoutes = (config: Record<string, unknown>, alias: string) => {
   const routes: Route[] = [];
   let disabled = false;
-  for (const groups of Object.values(mapping(config["api-keys"] ?? {}))) {
+  for (const [family, groups] of Object.entries(
+    mapping(config["api-keys"] ?? {})
+  )) {
+    const compatible = family === "openai-compatibility";
     for (const group of rows(groups)) {
-      for (const model of rows(group.models ?? [])) {
-        if ((model.alias ?? model.name) === alias) {
+      const keys = compatible ? [] : rows(group.keys ?? []);
+      const byModel = new Map<string, Route>();
+      for (const key of keys.length === 0 ? [group] : keys) {
+        const matches = rows(key.models ?? group.models ?? []).filter(
+          (model) => (model.alias ?? model.name) === alias
+        );
+        for (const model of matches) {
           const priority = group.priority ?? 0;
           if (typeof priority !== "number" || !Number.isSafeInteger(priority)) {
             throw new TypeError("Invalid priority");
           }
-          if (
-            group.disabled === true ||
-            model.disabled === true ||
-            exclusionList(group["excluded-models"]).includes(model.name)
-          ) {
+          const exclusions = compatible
+            ? []
+            : exclusionList(
+                key["excluded-models"] ?? group["excluded-models"] ?? []
+              );
+          const excluded = exclusions.some((id) => id === "*" || id === alias);
+          if (group.disabled === true || model.disabled === true || excluded) {
             disabled = true;
           } else {
-            routes.push({
+            const name = identifier(model.name);
+            byModel.set(name, {
               provider: identifier(group.name),
-              model: identifier(model.name),
+              model: name,
               priority
             });
           }
         }
       }
+      routes.push(...byModel.values());
     }
   }
   return { routes, disabled };
