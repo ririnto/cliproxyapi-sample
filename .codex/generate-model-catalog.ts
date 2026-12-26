@@ -6,6 +6,7 @@ import path from "node:path";
 import { parseDocument } from "yaml";
 
 import { selectModelVersions } from "./model-versions.ts";
+import { withPersistentModels } from "./persistent-models.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const document = parseDocument(
@@ -255,6 +256,7 @@ const policyFields = new Set([
   "multi_agent_reasoning_effort",
   "supported_reasoning_levels",
   "exclude-effort",
+  "modes",
   "input_modalities",
   "supports_image_detail_original",
   "available_in_plans",
@@ -309,7 +311,11 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
   checkMetadata(defaults);
   const overrides = indexModels(config);
   checkPolicy(config, overrides.values());
-  const upstream = indexModels(source);
+  const upstream = new Map(
+    withPersistentModels([...indexModels(source).values()], {
+      models: [...overrides.values()]
+    }).map((model) => [model.slug, model])
+  );
   const template = upstream.values().next().value;
   if (!template) {
     throw new Error("Official Codex catalog requires at least one model");
@@ -346,8 +352,11 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
     }
   }
   const models = Array.from(upstream.values(), (base) => {
-    const { "exclude-effort": removed, ...fields }: Record<string, unknown> =
-      overrides.get(base.slug) ?? {};
+    const {
+      "exclude-effort": removed,
+      modes: _modes,
+      ...fields
+    }: Record<string, unknown> = overrides.get(base.slug) ?? {};
     const cap = defaults.context_window;
     const model: CatalogModel = {
       ...base,
@@ -411,22 +420,25 @@ if (
     "Usage: node .codex/generate-model-catalog.ts [<source> | -] [--check]"
   );
 }
-const input = JSON.stringify(
-  resolveModelCatalog(
-    policy,
-    JSON.parse(
-      sourcePath === undefined
-        ? await fetchSource(
-            "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json"
-          )
-        : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
-    )
-  ),
-  null,
-  2
+const source: unknown = JSON.parse(
+  sourcePath === undefined
+    ? await fetchSource(
+        "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json"
+      )
+    : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
 );
-{
-  const file = "model_catalog.json";
+if (!isRecord(source) || !isRecord(policy)) {
+  throw new TypeError("Expected catalog and policy mappings");
+}
+const proxyModels = withPersistentModels(
+  [...indexModels(source).values()],
+  policy
+);
+for (const [file, catalog] of [
+  ["model_catalog.json", resolveModelCatalog(policy, source)],
+  ["proxy_model_catalog.json", { ...source, models: proxyModels }]
+] as const) {
+  const input = JSON.stringify(catalog, null, 2);
   using staging = fs.mkdtempDisposableSync(
     path.join(tmpdir(), "model-generation-")
   );

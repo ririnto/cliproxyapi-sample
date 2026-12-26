@@ -50,6 +50,10 @@ const stage = (t: TestContext) => {
     path.join(root, ".codex/model-versions.ts"),
     path.join(directory.path, ".codex/model-versions.ts")
   );
+  fs.copyFileSync(
+    path.join(root, ".codex/persistent-models.ts"),
+    path.join(directory.path, ".codex/persistent-models.ts")
+  );
   return directory.path;
 };
 
@@ -70,6 +74,10 @@ const runNode = async (cwd: string, args: string[], input?: string) => {
 
 const proxyFixture = (t: TestContext) => {
   const cwd = stage(t);
+  fs.copyFileSync(
+    path.join(root, ".codex/models.yaml"),
+    path.join(cwd, ".codex/models.yaml")
+  );
   const directory = path.join(cwd, "cliproxyapi");
   fs.mkdirSync(directory);
   for (const file of [

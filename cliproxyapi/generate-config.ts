@@ -15,8 +15,12 @@ import {
 } from "yaml";
 
 import { selectModelVersions } from "../.codex/model-versions.ts";
+import { withPersistentProviderModels } from "../.codex/persistent-models.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
+const persistentPolicy: unknown = parseDocument(
+  fs.readFileSync(path.join(root, ".codex/models.yaml"), "utf-8")
+).toJS();
 const fetchSource = async (url: string) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!response.ok) {
@@ -384,21 +388,37 @@ const [catalogText, upstream] = await Promise.all([
   )
 ]);
 const catalog = parseModels(JSON.parse(catalogText));
+const providerCatalog = withPersistentProviderModels(
+  JSON.parse(
+    await fetchSource(
+      "https://raw.githubusercontent.com/router-for-me/models/refs/heads/main/models.json"
+    )
+  ),
+  persistentPolicy
+);
 const input = renderConfig(applyTemplate(upstream), catalog);
 const file = "config.example.yaml";
-using staging = fs.mkdtempDisposableSync(
-  path.join(tmpdir(), "model-generation-")
-);
-const staged = path.join(staging.path, path.basename(file));
-fs.writeFileSync(staged, input);
-execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
-const content = fs.readFileSync(staged, "utf-8");
-const target = path.join(root, file);
-if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
-  if (check) {
-    throw new Error(`Regenerate stale model configuration: ${file}`);
+for (const [output, inputText] of [
+  [file, input],
+  [
+    ".codex/proxy_provider_catalog.json",
+    JSON.stringify(providerCatalog, null, 2)
+  ]
+] as const) {
+  using staging = fs.mkdtempDisposableSync(
+    path.join(tmpdir(), "model-generation-")
+  );
+  const staged = path.join(staging.path, path.basename(output));
+  fs.writeFileSync(staged, inputText);
+  execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
+  const content = fs.readFileSync(staged, "utf-8");
+  const target = path.join(root, output);
+  if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
+    if (check) {
+      throw new Error(`Regenerate stale model configuration: ${output}`);
+    }
+    const temporaryPath = `${target}.tmp`;
+    fs.writeFileSync(temporaryPath, content);
+    fs.renameSync(temporaryPath, target);
   }
-  const temporaryPath = `${target}.tmp`;
-  fs.writeFileSync(temporaryPath, content);
-  fs.renameSync(temporaryPath, target);
 }

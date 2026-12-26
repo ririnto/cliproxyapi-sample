@@ -70,6 +70,28 @@ Docker Desktop에서는 host networking을 먼저 활성화해야 한다.
 
 이미지나 마운트 경로를 바꾸려면 [Compose 설정](compose.yaml)의 `CLI_PROXY_*` 환경 변수를 사용한다.
 
+### GPT Persistent 모드
+
+`gpt-6.1-terra`와 `gpt-6.1-sol`의 Persistent는 Codex 선택기에서 선택합니다.
+선택기는 Responses 요청에 `reasoning.effort: disabled`를 보내고, 프록시는 이 값만 `medium`으로 재정의합니다.
+일반 추론 강도와 Claude Code·OpenCode의 기본 설정은 유지합니다.
+Persistent는 모델 이름 접미사나 일반 추론 강도가 아닙니다.
+
+대상 모델은 `.codex/models.yaml`의 `modes: [persistent]`에서 관리합니다.
+`pnpm generate:model-catalog`는 선택기와 원래 강도를 보존한 `proxy_model_catalog.json`을 생성합니다.
+`pnpm generate:cliproxyapi`는 라우트와 OAuth capability용 `proxy_provider_catalog.json`을 생성합니다.
+두 프록시 카탈로그는 `.codex/`에 저장됩니다.
+설치할 때 파일을 복사하고 샘플의 `models.catalog`와 `models.codex-catalog`를 복사한 파일의 절대 경로로 바꿉니다.
+경로의 `~`나 환경 변수는 확장되지 않습니다.
+
+```sh
+cp -i .codex/proxy_model_catalog.json .codex/proxy_provider_catalog.json "$HOME/.codex/"
+```
+
+Docker에서는 두 파일도 컨테이너에 읽기 전용으로 마운트하고 컨테이너 내부의 절대 경로를 사용합니다.
+기존 설치에는 이 두 경로, 조건부 payload 규칙, 해당 API 키 모델의 `thinking.modes`만 병합합니다.
+선택기 파일도 갱신하되 기존 키·라우트·다른 모델 설정은 보존합니다.
+
 ## 모델 목록 확인
 
 ```sh
