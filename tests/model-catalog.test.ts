@@ -685,7 +685,9 @@ await suite("model generators", { concurrency: 2 }, async () => {
       `api-keys:
   gemini:
     - name: studio
-      keys: [{ api-key: placeholder }]
+      keys:
+        - { api-key: first }
+        - { api-key: second, models: [], excluded-models: [] }
       excluded-models: [gemini-2.5-flash, pro]
       models:
         - { name: gemini-2.5-flash, alias: flash }
@@ -693,7 +695,10 @@ await suite("model generators", { concurrency: 2 }, async () => {
   openai-compatibility:
     - name: relay
       base-url: https://example.invalid
-      keys: [{ api-key: placeholder, excluded-models: ["*"] }]
+      keys:
+        - api-key: placeholder
+          models: [{ name: ignored }]
+          excluded-models: ["*"]
       excluded-models: [chat]
       models: [{ name: chat }]
 `
@@ -704,6 +709,29 @@ await suite("model generators", { concurrency: 2 }, async () => {
     await checkRoute(cwd, "pro", "disabled", []);
     await checkRoute(cwd, "chat", "resolved", [
       { provider: "relay", model: "chat", priority: 0 }
+    ]);
+    await checkRoute(cwd, "ignored", "unknown", []);
+  });
+
+  await it("applies each API key's exclusions only to its own models", async (t) => {
+    const cwd = proxyFixture(t);
+    fs.writeFileSync(
+      path.join(cwd, "config.example.yaml"),
+      `api-keys:
+  gemini:
+    - name: studio
+      models: [{ name: gemini-2.5-pro }]
+      excluded-models: [gemini-2.5-pro]
+      keys:
+        - api-key: first
+        - api-key: second
+          excluded-models: []
+          models: [{ name: gemini-2.5-flash }]
+`
+    );
+    await checkRoute(cwd, "gemini-2.5-pro", "disabled", []);
+    await checkRoute(cwd, "gemini-2.5-flash", "resolved", [
+      { provider: "studio", model: "gemini-2.5-flash", priority: 0 }
     ]);
   });
 
@@ -718,7 +746,7 @@ await suite("model generators", { concurrency: 2 }, async () => {
       keys:
         - { api-key: first }
         - { api-key: second, excluded-models: null }
-        - { api-key: third, excluded-models: [sol] }
+        - { api-key: third, models: null, excluded-models: [sol] }
       models:
         - { name: gpt-6.2-sol, alias: sol }
         - { name: gpt-6.3-astra, alias: astra }
@@ -728,6 +756,12 @@ await suite("model generators", { concurrency: 2 }, async () => {
         - { api-key: fourth, excluded-models: [] }
         - { api-key: fifth, excluded-models: [] }
       models: [{ name: gpt-6-luna }]
+    - name: relay
+      keys:
+        - api-key: sixth
+          models: [{ name: gpt-6.1-sol, alias: shared }]
+        - api-key: seventh
+          models: [{ name: gpt-6.2-sol, alias: shared }]
 `
     );
     await checkRoute(cwd, "sol", "disabled", []);
@@ -736,6 +770,10 @@ await suite("model generators", { concurrency: 2 }, async () => {
     ]);
     await checkRoute(cwd, "gpt-6-luna", "resolved", [
       { provider: "backup", model: "gpt-6-luna", priority: 0 }
+    ]);
+    await checkRoute(cwd, "shared", "ambiguous", [
+      { provider: "relay", model: "gpt-6.1-sol", priority: 0 },
+      { provider: "relay", model: "gpt-6.2-sol", priority: 0 }
     ]);
   });
 
