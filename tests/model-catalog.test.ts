@@ -1002,6 +1002,51 @@ await suite("model generators", { concurrency: 2 }, async () => {
     ]);
   });
 
+  await it("explains the sample's colon-qualified upstream model IDs", async (t) => {
+    const cwd = proxyFixture(t);
+    const file = path.join(cwd, "config.example.yaml");
+    fs.writeFileSync(
+      file,
+      stringify({
+        "api-keys": {
+          "openai-compatibility": [
+            {
+              name: "relay",
+              models: [
+                { name: "moonshotai/kimi-k2:free", alias: "kimi-k2" },
+                { name: "fixture/source:preview" }
+              ]
+            }
+          ]
+        },
+        oauth: {
+          "model-alias": {
+            copilot: [
+              { name: "copilot/source:preview", alias: "preview", fork: true }
+            ]
+          }
+        }
+      })
+    );
+    await checkRoute(cwd, "kimi-k2", "resolved", [
+      { provider: "relay", model: "moonshotai/kimi-k2:free", priority: 0 }
+    ]);
+    await checkRoute(cwd, "fixture/source:preview", "resolved", [
+      { provider: "relay", model: "fixture/source:preview", priority: 0 }
+    ]);
+    await Promise.all(
+      ["preview", "copilot/source:preview"].map(async (alias) => {
+        await checkRoute(cwd, alias, "resolved", [
+          {
+            provider: "copilot",
+            model: "copilot/source:preview",
+            priority: null
+          }
+        ]);
+      })
+    );
+  });
+
   await it("rejects invalid input without printing the sample or following links", async (t) => {
     const cwd = proxyFixture(t);
     const file = path.join(cwd, "config.example.yaml");
