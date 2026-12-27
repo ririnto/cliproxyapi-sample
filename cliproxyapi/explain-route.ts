@@ -23,12 +23,18 @@ const rows = (value: unknown) => {
   return value.map(mapping);
 };
 
-const identifier = (value: unknown) => {
-  if (typeof value !== "string" || !/^[\w.-]+(?:\/[\w.-]+)*$/u.test(value)) {
+const identifier = (value: unknown, pattern: RegExp) => {
+  if (typeof value !== "string" || !pattern.test(value)) {
     throw new TypeError("Expected a model or provider ID");
   }
   return value;
 };
+
+const providerIdentifier = (value: unknown) =>
+  identifier(value, /^[\w.-]+(?:\/[\w.-]+)*$/u);
+
+const modelIdentifier = (value: unknown) =>
+  identifier(value, /^[\w.-]+(?:\/[\w.-]+)*(?::[\w.-]+)?$/u);
 
 const exclusionList = (value: unknown = []): unknown[] => {
   if (!Array.isArray(value)) {
@@ -126,10 +132,10 @@ const apiRoutes = (config: Record<string, unknown>, alias: string) => {
           if (group.disabled === true || model.disabled === true || excluded) {
             disabled = true;
           } else {
-            const name = identifier(model.name);
+            const name = modelIdentifier(model.name);
             if (priority > (byModel.get(name)?.priority ?? -Infinity)) {
               byModel.set(name, {
-                provider: identifier(group.name),
+                provider: providerIdentifier(group.name),
                 model: name,
                 priority
               });
@@ -162,7 +168,7 @@ const oauthRoutes = (oauth: Record<string, unknown>, alias: string) => {
         entry.alias === alias ||
         (entry.fork === true && entry.name === alias)
       ) {
-        names.add(identifier(entry.name));
+        names.add(modelIdentifier(entry.name));
       }
     }
     if (
@@ -180,8 +186,8 @@ const oauthRoutes = (oauth: Record<string, unknown>, alias: string) => {
         disabled = true;
       } else {
         routes.push({
-          provider: identifier(provider),
-          model: identifier(model),
+          provider: providerIdentifier(provider),
+          model: modelIdentifier(model),
           priority: null
         });
       }
