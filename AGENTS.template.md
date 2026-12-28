@@ -17,6 +17,18 @@
 - Exercise its real interfaces without exposing internals or adding test hooks.
 - Fix lint failures without disabling rules, adding suppressions, or weakening configuration.
 
+## Reference public source
+
+When investigating public GitHub source, you can clone the repository into `~/Projects/github.com/<owner>/<repository>` and inspect it locally.
+For example:
+
+```sh
+gh repo clone spring-projects/spring-boot ~/Projects/github.com/spring-projects/spring-boot
+```
+
+Reuse existing clones when available.
+Keep a clone if it is likely to be useful for future work.
+
 ## Maintain memory
 
 When authorized to write memory, review related entries and merge or update them first.
@@ -37,6 +49,13 @@ Never push directly to a protected branch.
 A failed check alone does not justify a push.
 Use `--no-verify` only when a hook blocks a required handoff to another environment.
 Report failed or skipped checks and what to rerun.
+
+## Write pull requests
+
+Use repository-relative paths and shareable artifact links instead of machine-local paths in PR descriptions.
+Put issue-closing references such as `Closes #123` and `Fixes #123` at the end of the PR body, after all other prose and check results.
+Merge a ready PR after required checks and branch protections are satisfied.
+Track non-blocking findings or unrelated improvements in focused follow-up issues.
 
 ## Merge pull requests
 
