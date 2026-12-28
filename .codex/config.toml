@@ -74,6 +74,7 @@ source = "https://github.com/mattpocock/skills.git"
 source_type = "git"
 
 [marketplaces.rea]
+sparse_paths = [".agents/plugins"]
 ref = "main"
 source = "https://github.com/morluto/rea.git"
 source_type = "git"
