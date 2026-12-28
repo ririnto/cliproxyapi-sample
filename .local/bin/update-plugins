@@ -32,6 +32,10 @@ DATA_ERRORS = (OSError, ValueError, KeyError, TypeError, RuntimeError)
 OUTPUT_LOCK = Lock()
 
 
+class CommandFailed(ValueError):
+    pass
+
+
 class Unlisted(ValueError):
     pass
 
@@ -170,7 +174,8 @@ def run(job: Job, timeout: int, env: dict[str, str]) -> dict | list:
             data = json.loads(stdout.rstrip().splitlines()[-1])
     except json.JSONDecodeError:
         detail = stderr.strip() or "CLI returned invalid or missing JSON"
-        raise ValueError(f"exit {process.returncode}: {detail}") from None
+        error = CommandFailed if process.returncode else ValueError
+        raise error(f"exit {process.returncode}: {detail}") from None
     if not isinstance(data, (dict, list)):
         raise TypeError("unexpected CLI JSON result")
     if process.returncode or (
@@ -192,8 +197,22 @@ def run(job: Job, timeout: int, env: dict[str, str]) -> dict | list:
             and data.get("failureCode") == "not_found"
         ):
             raise Unlisted(message)
-        raise ValueError(message)
+        error = CommandFailed if process.returncode else ValueError
+        raise error(message)
     return data
+
+
+def read_inventory(job: Job, timeout: int, env: dict[str, str]) -> dict | list:
+    # A marketplace snapshot can be replaced by another Codex process while
+    # discovery is reading it. Retry only native command failures on reads.
+    if job.tool == "codex":
+        for delay in (1, 2, 4):
+            try:
+                return run(job, timeout, env)
+            except CommandFailed:
+                emit(f"[Codex] Retrying inventory for {job.label} in {delay}s")
+                time.sleep(delay)
+    return run(job, timeout, env)
 
 
 def list_marketplaces(
@@ -202,7 +221,7 @@ def list_marketplaces(
     job = Job(
         "inventory", tool, "marketplaces", ("marketplace", "list", "--json"), cwd=home
     )
-    data = run(job, timeout, env)
+    data = read_inventory(job, timeout, env)
     if tool == "codex":
         if not isinstance(data, dict) or not isinstance(data.get("marketplaces"), list):
             raise TypeError("expected a marketplaces array from codex plugin marketplace list --json")
@@ -218,7 +237,7 @@ def list_marketplaces(
 
 
 def inventory(tool: str, home: Path, timeout: int, env: dict[str, str]) -> dict:
-    data = run(
+    data = read_inventory(
         Job("inventory", tool, "installed", ("list", "--json"), cwd=home),
         timeout,
         env,
@@ -680,6 +699,95 @@ def refresh_market(job: Job, args: argparse.Namespace, env: dict[str, str]) -> N
         or not isinstance(data.get("upgradedRoots"), list)
     ):
         raise ValueError("Codex did not refresh the requested marketplace")
+
+
+def missing_git_marketplaces(home: Path) -> list[tuple[str, Path]]:
+    # Read only the user's declared Git sources; the CLI still authorizes and
+    # performs each named operation against its effective configuration.
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        try:
+            import tomli as tomllib
+        except ModuleNotFoundError:
+            raise ValueError("TOML reader unavailable for marketplace recovery") from None
+    with (home / "config.toml").open("rb") as config:
+        marketplaces = tomllib.load(config).get("marketplaces", {})
+    if not isinstance(marketplaces, dict):
+        raise TypeError("configured marketplaces must be an object")
+    managed = home / ".tmp" / "marketplaces"
+    if managed.resolve() != managed:
+        raise ValueError("marketplace installation directory is not a direct path")
+    missing = []
+    for name, source in sorted(marketplaces.items()):
+        if not segment(name) or not isinstance(source, dict):
+            raise ValueError("invalid configured marketplace")
+        location = managed / name
+        if (
+            source.get("source_type") == "git"
+            and isinstance(source.get("source"), str)
+            and source["source"]
+            and name not in CODEX_RUNTIME_MARKETS
+            and name != "openai-curated-remote"
+            and not location.exists()
+            and not location.is_symlink()
+        ):
+            missing.append((name, location))
+    return missing
+
+
+def initial_marketplaces(
+    tool: str,
+    home: Path,
+    args: argparse.Namespace,
+    env: dict[str, str],
+    results: list[dict],
+) -> tuple[dict[str, dict], set[str]]:
+    try:
+        return list_marketplaces(tool, home, args.timeout, env), set()
+    except CommandFailed as error:
+        if tool != "codex" or args.dry_run or args.skip_marketplaces:
+            raise
+        try:
+            missing = missing_git_marketplaces(home)
+        except DATA_ERRORS as recovery_error:
+            raise ValueError(
+                f"{error}. Marketplace recovery unavailable: {recovery_error}"
+            ) from None
+        if not missing:
+            raise
+    recovered = set()
+    for name, location in missing:
+        try:
+            run(
+                Job(
+                    "inventory",
+                    tool,
+                    name,
+                    ("list", "--marketplace", name, "--json"),
+                    cwd=home,
+                ),
+                args.timeout,
+                env,
+            )
+        except CommandFailed:
+            # Do not replace a snapshot restored by another Codex process.
+            if (
+                location.parent.resolve() == location.parent
+                and not location.exists()
+                and not location.is_symlink()
+            ):
+                job = Job(
+                    "marketplace",
+                    tool,
+                    name,
+                    ("marketplace", "upgrade", name, "--json"),
+                    cwd=home,
+                )
+                refresh_market(job, args, env)
+                recovered.add(name)
+                record(results, job, "ok", "recovered missing marketplace")
+    return list_marketplaces(tool, home, args.timeout, env), recovered
 
 
 def unlisted(
@@ -1311,7 +1419,9 @@ def main() -> int:
                     "info",
                     f"CLI: {version} ({executable})",
                 )
-                marketplace_rows = list_marketplaces(tool, home, args.timeout, env)
+                marketplace_rows, recovered = initial_marketplaces(
+                    tool, home, args, env, results
+                )
                 if tool == "claude":
                     configured_sources = read_json(
                         home / "settings.json", optional=True
@@ -1382,7 +1492,8 @@ def main() -> int:
                         else:
                             allowed.add(name)
                             if (
-                                not args.skip_marketplaces
+                                name not in recovered
+                                and not args.skip_marketplaces
                                 and (tool == "claude" or source.get("source_type") == "git")
                             ):
                                 verb = "update" if tool == "claude" else "upgrade"
