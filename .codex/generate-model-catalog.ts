@@ -311,11 +311,7 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
   checkMetadata(defaults);
   const overrides = indexModels(config);
   checkPolicy(config, overrides.values());
-  const upstream = new Map(
-    withPersistentModels([...indexModels(source).values()], {
-      models: [...overrides.values()]
-    }).map((model) => [model.slug, model])
-  );
+  const upstream = indexModels(source);
   const template = upstream.values().next().value;
   if (!template) {
     throw new Error("Official Codex catalog requires at least one model");
@@ -326,17 +322,11 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
       throw new Error(`Unknown base model in excluded-models: ${slug}`);
     }
   }
-  const descriptions = new Map<string, string>();
   let priority = 0;
   for (const model of upstream.values()) {
     priority = Math.max(priority, readPriority(model.priority));
     if ("exclude-effort" in model || "exclude_effort" in model) {
       throw new Error("exclude-effort belongs in the local policy");
-    }
-    for (const level of model.supported_reasoning_levels ?? []) {
-      if ("description" in level && !descriptions.has(level.effort)) {
-        descriptions.set(level.effort, level.description);
-      }
     }
   }
   for (const slug of overrides.keys()) {
@@ -351,7 +341,18 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
       });
     }
   }
-  const models = Array.from(upstream.values(), (base) => {
+  const configured = withPersistentModels([...upstream.values()], {
+    models: [...overrides.values()]
+  });
+  const descriptions = new Map<string, string>();
+  for (const model of configured) {
+    for (const level of model.supported_reasoning_levels ?? []) {
+      if ("description" in level && !descriptions.has(level.effort)) {
+        descriptions.set(level.effort, level.description);
+      }
+    }
+  }
+  const models = Array.from(configured, (base) => {
     const {
       "exclude-effort": removed,
       modes: _modes,
