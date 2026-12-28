@@ -166,7 +166,7 @@ await it(
       const listed: unknown = await listing.json();
       const models: unknown[] =
         isRecord(listed) && Array.isArray(listed.models) ? listed.models : [];
-      const active = ["gpt-6.1-terra", "gpt-6.1-sol"].every((id) =>
+      const active = modelIds.every((id) =>
         models.some(
           (model) =>
             isRecord(model) &&
@@ -186,7 +186,7 @@ await it(
     };
     const listed = await waitForCatalog(50);
     assert.ok(isRecord(listed) && Array.isArray(listed.models));
-    for (const id of ["gpt-6.1-terra", "gpt-6.1-sol"]) {
+    for (const id of modelIds) {
       const model: unknown = listed.models.find(
         (entry: unknown) => isRecord(entry) && entry.slug === id
       );
@@ -207,9 +207,10 @@ await it(
     }
 
     const cases = modelIds.flatMap((model) =>
-      ["low", "medium", "high", "xhigh", "max", "disabled"]
-        .filter((effort) => model !== "gpt-6.2-sol" || effort !== "disabled")
-        .map((effort) => ({ model, effort }))
+      ["low", "medium", "high", "xhigh", "max", "disabled"].map((effort) => ({
+        model,
+        effort
+      }))
     );
     const sendCases = async (index = 0): Promise<void> => {
       const entry = cases[index];
@@ -270,10 +271,20 @@ await it("adds only persistent capability and its required budget without replac
     {
       slug: "other",
       supported_reasoning_levels: [{ effort: "medium", description: "Medium" }]
+    },
+    {
+      slug: "missing-instructions",
+      supported_reasoning_levels: [{ effort: "medium", description: "Medium" }],
+      model_messages: { persistent_instructions: null }
     }
   ];
   const before = structuredClone(source);
-  const policy = { models: [{ slug: "target", modes: ["persistent"] }] };
+  const policy = {
+    models: [
+      { slug: "target", modes: ["persistent"] },
+      { slug: "missing-instructions", modes: ["persistent"] }
+    ]
+  };
   const result = withPersistentModels(source, policy);
   assert.deepEqual(source, before);
   assert.deepEqual(result[0], source[0]);
@@ -284,6 +295,10 @@ await it("adds only persistent capability and its required budget without replac
   );
   assert.deepEqual(result[1].model_messages, {
     ...source[1].model_messages,
+    persistent_turn_budget: budget
+  });
+  assert.deepEqual(result[3].model_messages, {
+    persistent_instructions: "Keep working",
     persistent_turn_budget: budget
   });
   assert.deepEqual(withPersistentModels(result, policy), result);

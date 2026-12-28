@@ -72,7 +72,7 @@ Docker Desktop에서는 host networking을 먼저 활성화해야 한다.
 
 ### GPT Persistent 모드
 
-`gpt-6.1-terra`와 `gpt-6.1-sol`의 Persistent는 Codex 선택기에서 선택합니다.
+`gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6.2-sol`의 Persistent는 Codex 선택기에서 선택합니다.
 선택기는 Responses 요청에 `reasoning.effort: disabled`를 보내고, 프록시는 이 값만 `medium`으로 재정의합니다.
 일반 추론 강도와 Claude Code·OpenCode의 기본 설정은 유지합니다.
 Persistent는 모델 이름 접미사나 일반 추론 강도가 아닙니다.

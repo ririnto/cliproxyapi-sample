@@ -508,6 +508,18 @@ requests:
           - name: openai/gpt-6.1-sol
             match:
               - reasoning.effort: disabled
+          - name: gpt-6.2-sol
+            match:
+              - reasoning.effort: disabled
+          - name: openai/gpt-6.2-sol
+            match:
+              - reasoning.effort: disabled
+          - name: copilot/gpt-6.2-sol
+            match:
+              - reasoning.effort: disabled
+          - name: github_copilot/gpt-6.2-sol
+            match:
+              - reasoning.effort: disabled
           - name: copilot/gpt-6.1-terra
             match:
               - reasoning.effort: disabled

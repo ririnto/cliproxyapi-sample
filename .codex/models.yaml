@@ -23,6 +23,8 @@ models:
       - max
       - ultra
   - slug: gpt-6.2-sol
+    modes:
+      - persistent
     default_reasoning_level: medium
     exclude-effort:
       - max
