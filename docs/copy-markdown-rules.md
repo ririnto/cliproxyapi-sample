@@ -27,7 +27,7 @@ Remove the temporary file.
 
 ## Optional TypeScript script check
 
-The [script check](../scripts/check-typescript-scripts.ts) runs independently of Markdownlint.
-Copy it with its [allowlist](../scripts/typescript-script-allowlist.json) and the `check:typescript-scripts` script from the package manifest.
+The [script check](../tests/checks/check-typescript-scripts.ts) runs independently of Markdownlint.
+Copy it with its [allowlist](../tests/checks/typescript-script-allowlist.json) and the `check:typescript-scripts` script from the package manifest.
 Run `pnpm check:typescript-scripts` at the destination Git root.
 For each reported `.cjs` or `.mjs` file, migrate it to TypeScript or record its exact relative path and the host requirement that prevents migration.
