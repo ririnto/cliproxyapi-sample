@@ -159,17 +159,23 @@ def main():
         os.execv(python, [str(python), "-I", __file__, *sys.argv[1:]])
 
     try:
-        from freehand import cli
+        from freehand.pip_updates import using_installation
     except ImportError:
         os.execv(launcher, [launcher, *sys.argv[1:]])
-    original = getattr(cli, "run_interactive", None)
-    if original is None:
-        return cli.main()
-    cli.run_interactive = partial(interactive, original)
-    try:
-        return cli.main()
-    finally:
-        cli.run_interactive = original
+
+    with using_installation():
+        try:
+            from freehand import cli
+        except ImportError:
+            os.execv(launcher, [launcher, *sys.argv[1:]])
+        original = getattr(cli, "run_interactive", None)
+        if original is None:
+            return cli.main()
+        cli.run_interactive = partial(interactive, original)
+        try:
+            return cli.main()
+        finally:
+            cli.run_interactive = original
 
 
 if __name__ == "__main__":
