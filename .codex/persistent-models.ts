@@ -75,6 +75,12 @@ export const withPersistentModels = <T extends Model>(
       isRecord(model.model_messages) &&
       isRecord(model.model_messages.persistent_turn_budget)
   );
+  const instructionTemplate = models.find(
+    (model) =>
+      isRecord(model.model_messages) &&
+      typeof model.model_messages.persistent_instructions === "string" &&
+      model.model_messages.persistent_instructions.trim() !== ""
+  );
   return models.map((model) => {
     if (!slugs.has(model.slug)) {
       return model;
@@ -91,6 +97,7 @@ export const withPersistentModels = <T extends Model>(
     const supported: unknown[] = levels;
     const messages = model.model_messages;
     const sourceMessages = template?.model_messages;
+    const sourceInstructions = instructionTemplate?.model_messages;
     return {
       ...model,
       supported_reasoning_levels: supported.some(
@@ -108,6 +115,12 @@ export const withPersistentModels = <T extends Model>(
         isRecord(sourceMessages) && {
           model_messages: {
             ...messages,
+            ...(isRecord(sourceInstructions) &&
+              (typeof messages.persistent_instructions !== "string" ||
+                messages.persistent_instructions.trim() === "") && {
+                persistent_instructions:
+                  sourceInstructions.persistent_instructions
+              }),
             persistent_turn_budget:
               messages.persistent_turn_budget ??
               sourceMessages.persistent_turn_budget

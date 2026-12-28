@@ -464,7 +464,8 @@
       "supportedInputModalities": ["text", "image"],
       "supportedOutputModalities": ["text"],
       "thinking": {
-        "levels": ["low", "medium", "high", "xhigh", "max"]
+        "levels": ["low", "medium", "high", "xhigh", "max"],
+        "modes": ["persistent"]
       }
     },
     {
@@ -2969,7 +2970,7 @@
       "supported_parameters": ["tools"],
       "thinking": {
         "levels": ["low", "medium", "high", "xhigh", "max"],
-        "modes": ["ultra"]
+        "modes": ["ultra", "persistent"]
       },
       "supportedInputModalities": ["text", "image"],
       "supportedOutputModalities": ["text"],
@@ -3268,7 +3269,7 @@
       "supported_parameters": ["tools"],
       "thinking": {
         "levels": ["low", "medium", "high", "xhigh", "max"],
-        "modes": ["ultra"]
+        "modes": ["ultra", "persistent"]
       },
       "supportedInputModalities": ["text", "image"],
       "supportedOutputModalities": ["text"],
@@ -3567,7 +3568,7 @@
       "supported_parameters": ["tools"],
       "thinking": {
         "levels": ["low", "medium", "high", "xhigh", "max"],
-        "modes": ["ultra"]
+        "modes": ["ultra", "persistent"]
       },
       "supportedInputModalities": ["text", "image"],
       "supportedOutputModalities": ["text"],
