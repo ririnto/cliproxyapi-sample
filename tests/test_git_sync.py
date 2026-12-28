@@ -55,11 +55,11 @@ class GitSyncTest(unittest.TestCase):
         self.git(self.clone, "worktree", "add", "--track", "-b", "linked", linked, "origin/main")
         return linked
 
-    def sync(self, expected_status=0):
+    def sync(self, expected_status=0, *, env=None):
         settings = self.git(self.clone, "config", "--local", "--null", "--list")
         result = subprocess.run(
             (Path(__file__).resolve().parents[1] / ".local/bin/git-sync", self.root, "--jobs", "2"),
-            env=self.env,
+            env={**self.env, **(env or {})},
             capture_output=True,
             text=True,
             check=False,
@@ -71,6 +71,20 @@ class GitSyncTest(unittest.TestCase):
 
     def assert_tip(self, directory, ref, expected):
         self.assertEqual(self.git(directory, "rev-parse", "--verify", ref), expected)
+
+    def test_ignores_inherited_repository_environment(self):
+        outside = self.root.parent / "outside"
+        self.git(self.root, "clone", self.remote.as_uri(), outside)
+        before = self.git(outside, "rev-parse", "HEAD")
+        tip = self.advance_origin()
+
+        self.sync(env={"GIT_DIR": str(outside / ".git"), "GIT_WORK_TREE": str(outside)})
+
+        self.assert_tip(self.clone, "HEAD", tip)
+        self.assert_tip(self.clone, "@{upstream}", tip)
+        self.assert_tip(outside, "HEAD", before)
+        self.assert_tip(outside, "@{upstream}", before)
+        self.assertFalse((outside / "upstream.txt").exists())
 
     def test_updates_clone_and_linked_worktree(self):
         linked = self.linked_worktree()

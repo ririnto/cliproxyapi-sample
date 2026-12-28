@@ -34,6 +34,7 @@ def sync_repo(
     stop: threading.Event,
     repo_locks: defaultdict[tuple[int, int], threading.Lock],
     repo_locks_guard: threading.Lock,
+    git_env: dict[str, str],
 ) -> Result:
     def git(
         *args: str, capture: bool = False, env: dict[str, str] | None = None
@@ -44,7 +45,7 @@ def sync_repo(
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE if capture else output,
                 stderr=output,
-                env=env,
+                env=git_env if env is None else env,
                 start_new_session=os.name == "posix",
             )
             while True:
@@ -112,7 +113,7 @@ def sync_repo(
                         code, base = git("merge-base", "HEAD", "FETCH_HEAD", capture=True)
                         if not code and base in (before, merge_targets[0]):
                             command = ("merge", "--ff-only", "FETCH_HEAD")
-                            env = dict(os.environ)
+                            env = dict(git_env)
                             env.setdefault("GIT_REFLOG_ACTION", "pull --ff-only")
         if stop.is_set():
             return Result(repo, project, "FAILED", before, "", log)
@@ -202,10 +203,15 @@ def main() -> int:
         print("Install fd or fdfind and make sure it is on PATH.", file=sys.stderr)
         return 1
     try:
+        local_env = subprocess.check_output(
+            ("git", "rev-parse", "--local-env-vars"), text=True
+        ).splitlines()
+        git_env = {key: value for key, value in os.environ.items() if key not in local_env}
+        git_env["GIT_TERMINAL_PROMPT"] = "0"
         found = subprocess.run(
             (fd, "-H", "-s", "-t", "d", "-t", "f", "-g", ".git", "--prune", "-0"),
             cwd=root,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            env=git_env,
             stdout=subprocess.PIPE,
             check=True,
         ).stdout
@@ -221,7 +227,6 @@ def main() -> int:
         print(f"No Git repositories found under {root}.")
         return 0
     os.chdir(root)
-    os.environ["GIT_TERMINAL_PROMPT"] = "0"
     stop = threading.Event()
     old_handlers = {}
 
@@ -257,6 +262,7 @@ def main() -> int:
                             stop,
                             repo_locks,
                             repo_locks_guard,
+                            git_env,
                         )
                     ] = (repo, project)
                 for completed, future in enumerate(
