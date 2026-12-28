@@ -212,6 +212,135 @@ await suite("model generators", { concurrency: 2 }, async () => {
     });
   });
 
+  await it("adds persistent capability to a newly configured picker model", async (t) => {
+    const budget = {
+      instructions: "Continue the task",
+      deadline_template: "Deadline {{ deadline }}",
+      budget_seconds: 86_400
+    };
+    const baseModel = {
+      slug: "base",
+      priority: 1,
+      default_reasoning_level: "low",
+      supported_reasoning_levels: [
+        { effort: "low", description: "Fast" },
+        { effort: "high", description: "Thorough" }
+      ],
+      model_messages: { instructions_template: "Task instructions" }
+    };
+    const native = {
+      slug: "native",
+      priority: 2,
+      default_reasoning_level: "persistent",
+      supported_reasoning_levels: [
+        { effort: "persistent", description: "Native persistent" }
+      ],
+      model_messages: { persistent_turn_budget: budget }
+    };
+    const result = await catalogFixture(t).generate(
+      {
+        models: [
+          { slug: "local-persistent", modes: ["persistent"] },
+          { slug: "local-ordinary", supported_reasoning_levels: ["low"] }
+        ]
+      },
+      JSON.stringify({ models: [baseModel, native] })
+    );
+    assert.deepEqual(JSON.parse(result), {
+      models: [
+        baseModel,
+        native,
+        {
+          ...baseModel,
+          slug: "local-persistent",
+          priority: 3,
+          upgrade: null,
+          visibility: "list",
+          supported_reasoning_levels: [
+            ...baseModel.supported_reasoning_levels,
+            {
+              effort: "persistent",
+              description: "Keep working on long-running tasks"
+            }
+          ],
+          model_messages: {
+            ...baseModel.model_messages,
+            persistent_turn_budget: budget
+          }
+        },
+        {
+          ...baseModel,
+          slug: "local-ordinary",
+          priority: 4,
+          upgrade: null,
+          visibility: "list",
+          supported_reasoning_levels: [{ effort: "low", description: "Fast" }]
+        }
+      ]
+    });
+  });
+
+  await it("keeps persistent mode model-specific while resolving named effort overrides", async (t) => {
+    const budget = {
+      instructions: "Continue the task",
+      deadline_template: "Deadline {{ deadline }}",
+      budget_seconds: 86_400
+    };
+    const baseModel = {
+      slug: "base",
+      priority: 1,
+      default_reasoning_level: "low",
+      supported_reasoning_levels: [{ effort: "low", description: "Fast" }],
+      model_messages: { instructions_template: "Task instructions" }
+    };
+    const native = {
+      ...baseModel,
+      slug: "native",
+      priority: 2,
+      model_messages: { persistent_turn_budget: budget }
+    };
+    const result = await catalogFixture(t).generate(
+      {
+        models: [
+          {
+            slug: "base",
+            modes: ["persistent"],
+            default_reasoning_level: "persistent",
+            supported_reasoning_levels: ["persistent"]
+          },
+          { slug: "local-ordinary" }
+        ]
+      },
+      JSON.stringify({ models: [baseModel, native] })
+    );
+    assert.deepEqual(JSON.parse(result), {
+      models: [
+        {
+          ...baseModel,
+          default_reasoning_level: "persistent",
+          supported_reasoning_levels: [
+            {
+              effort: "persistent",
+              description: "Keep working on long-running tasks"
+            }
+          ],
+          model_messages: {
+            ...baseModel.model_messages,
+            persistent_turn_budget: budget
+          }
+        },
+        native,
+        {
+          ...baseModel,
+          slug: "local-ordinary",
+          priority: 3,
+          upgrade: null,
+          visibility: "list"
+        }
+      ]
+    });
+  });
+
   await it("excludes multiple levels from another model without changing Luna or metadata", async (t) => {
     const alternate = {
       ...luna,
