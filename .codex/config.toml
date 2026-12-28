@@ -43,6 +43,12 @@ max_wait_timeout_ms = 1500000
 min_wait_timeout_ms = 1500000
 tool_namespace = "agents"
 
+[marketplaces.astryx]
+sparse_paths = [".agents/plugins", "plugins/astryx"]
+ref = "main"
+source = "https://github.com/meta/astryx.git"
+source_type = "git"
+
 [marketplaces.cursor-plugins]
 ref = "main"
 source = "https://github.com/cursor/plugins.git"
@@ -155,6 +161,9 @@ enabled = false
 
 [plugins."workgraph@created-by-me-remote"]
 enabled = false
+
+[plugins."astryx@astryx"]
+enabled = true
 
 [plugins."agent-browser@sinon"]
 enabled = true

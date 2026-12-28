@@ -94,6 +94,7 @@
       "source": {
         "ref": "main",
         "url": "https://github.com/meta/astryx.git",
+        "sparsePaths": [".claude-plugin", "plugins/astryx"],
         "source": "git"
       }
     },
@@ -158,6 +159,7 @@
       "source": {
         "ref": "main",
         "url": "https://github.com/morluto/rea.git",
+        "sparsePaths": [".claude-plugin"],
         "source": "git"
       }
     },
