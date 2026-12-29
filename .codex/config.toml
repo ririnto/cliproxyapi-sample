@@ -96,8 +96,8 @@ source = "https://github.com/obra/superpowers-marketplace.git"
 source_type = "git"
 
 [mcp_servers.context7]
-bearer_token_env_var = "CONTEXT7_API_KEY"
 default_tools_approval_mode = "approve"
+env_http_headers = { CONTEXT7_API_KEY = "CONTEXT7_API_KEY" }
 url = "https://mcp.context7.com/mcp"
 
 [mcp_servers.grep_app]
