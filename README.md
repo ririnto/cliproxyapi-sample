@@ -256,7 +256,7 @@ cp -i AGENTS.template.md "$freehand_dir/AGENTS.md"
 freehand mcp list
 ```
 
-로컬 서버에는 Bun과 `npx`가 필요하며 `ddgs`가 없으면 `uvx`를 사용한다.
+로컬 서버에는 Bun이 필요하며 `ddgs`가 없으면 `uvx`를 사용한다.
 Context7을 사용하려면 FreeHand를 실행하는 환경에 `CONTEXT7_API_KEY`를 설정한다.
 `freehand mcp tools <서버명>`으로 각 서버의 연결을 확인한다.
 
