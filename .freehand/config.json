@@ -162,8 +162,16 @@
       }
     },
     "rea": {
-      "command": "bun",
-      "args": ["x", "rea-agents", "mcp"]
+      "command": "sh",
+      "args": [
+        "-c",
+        "if command -v rea-agents >/dev/null 2>&1; then exec rea-agents \"$@\"; fi\nexec bun x rea-agents \"$@\"",
+        "rea-agents",
+        "mcp"
+      ],
+      "env": {
+        "NODE_USE_SYSTEM_CA": "1"
+      }
     }
   }
 }
