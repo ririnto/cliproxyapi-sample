@@ -233,12 +233,14 @@ macOS에서 `lean_verify`는 Lake의 Seatbelt 샌드박스를 사용하며 의�
 
 [FreeHand 실행기](.local/bin/freehand)는 `uv`로 FreeHand를 실행하고 `freehand-ai` 업데이트를 확인한다.
 일반 터미널과 Herdr에서 같은 `freehand` 명령을 사용한다.
+Herdr의 전경 대화형 세션에서는 작업 중, 입력 대기, 유휴 상태와 세션 재개 명령을 표시한다.
 `uv`를 `PATH`에서 찾을 수 있어야 하며, `$HOME/.local/bin`은 다른 FreeHand 설치 경로보다 먼저 둔다.
 기존 Herdr 전용 별칭이 있으면 셸 설정에서 제거하고 새 셸을 시작한다.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
 install -m 755 .local/bin/freehand "$HOME/.local/bin/freehand"
+install -m 644 .local/bin/freehand-herdr.py "$HOME/.local/bin/freehand-herdr.py"
 freehand --version
 ```
 
