@@ -145,6 +145,26 @@ class GitSyncTest(unittest.TestCase):
         self.assert_tip(self.clone, "HEAD", tip)
         self.assert_tip(self.clone, "@{upstream}", tip)
 
+    def test_reports_other_remote_fetch_failure_and_updates_upstream(self):
+        self.git(self.clone, "remote", "add", "unavailable", (self.root / "missing.git").as_uri())
+        tip = self.advance_origin()
+
+        output = self.sync(expected_status=1)
+
+        self.assertIn("fetch failed", output)
+        self.assert_tip(self.clone, "HEAD", tip)
+        self.assert_tip(self.clone, "@{upstream}", tip)
+
+    def test_skips_detached_head(self):
+        before = self.git(self.clone, "rev-parse", "HEAD")
+        self.git(self.clone, "checkout", "--detach")
+        self.advance_origin()
+
+        output = self.sync()
+
+        self.assertIn("SKIPPED (detached HEAD)", output)
+        self.assert_tip(self.clone, "HEAD", before)
+
     def test_refuses_missing_upstream(self):
         before = self.git(self.clone, "rev-parse", "HEAD")
         self.git(self.clone, "branch", "--unset-upstream")

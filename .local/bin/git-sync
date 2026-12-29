@@ -12,9 +12,12 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections import defaultdict
+from collections import defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
+from typing import Protocol
 
 
 @dataclass
@@ -25,6 +28,65 @@ class Result:
     before: str
     after: str
     log: Path
+    fetched_origin: str | None = None
+    fetch_failed: bool = False
+
+
+class GitRunner(Protocol):
+    def __call__(
+        self,
+        repo: str,
+        log: Path,
+        stop: threading.Event,
+        /,
+        *args: str,
+        capture: bool = False,
+    ) -> tuple[int, str]: ...
+
+
+class DiscoveryError(Exception):
+    pass
+
+
+def run_git(
+    repo: str,
+    log: Path,
+    stop: threading.Event,
+    *args: str,
+    capture: bool = False,
+    cwd: Path,
+    env: dict[str, str],
+) -> tuple[int, str]:
+    with log.open("ab") as output:
+        process = subprocess.Popen(
+            ("git", "-C", repo, *args),
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE if capture else output,
+            stderr=output,
+            start_new_session=os.name == "posix",
+        )
+        try:
+            while True:
+                try:
+                    stdout, _ = process.communicate(timeout=0.2)
+                    return process.returncode, os.fsdecode(stdout or b"").removesuffix(
+                        "\n"
+                    )
+                except subprocess.TimeoutExpired:
+                    if stop.is_set():
+                        return 1, ""
+        finally:
+            if process.returncode is None:
+                if os.name == "posix":
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                else:
+                    process.kill()
+                process.communicate()
 
 
 def sync_repo(
@@ -32,105 +94,270 @@ def sync_repo(
     project: str,
     log: Path,
     stop: threading.Event,
-    repo_locks: defaultdict[tuple[int, int], threading.Lock],
-    repo_locks_guard: threading.Lock,
-    git_env: dict[str, str],
+    run: GitRunner,
+    fetched_origin: str | None,
 ) -> Result:
-    def git(
-        *args: str, capture: bool = False, env: dict[str, str] | None = None
-    ) -> tuple[int, str]:
-        with log.open("ab") as output:
-            process = subprocess.Popen(
-                ("git", "-C", repo, *args),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE if capture else output,
-                stderr=output,
-                env=git_env if env is None else env,
-                start_new_session=os.name == "posix",
-            )
-            while True:
-                try:
-                    stdout, _ = process.communicate(timeout=0.2)
-                    return process.returncode, os.fsdecode(stdout or b"").removesuffix("\n")
-                except subprocess.TimeoutExpired:
-                    if stop.is_set():
-                        if os.name == "posix":
-                            try:
-                                os.killpg(process.pid, signal.SIGKILL)
-                            except ProcessLookupError:
-                                pass
-                        else:
-                            process.kill()
-                        process.communicate()
-                        return 1, ""
-
-    code, common_dir = git("rev-parse", "--git-common-dir", capture=True)
+    git = partial(run, repo, log, stop)
+    code, remotes = git("remote", capture=True)
     if code:
         return Result(repo, project, "FAILED", "", "", log)
-    common_dir_stat = (Path(repo) / common_dir).stat()
-    with repo_locks_guard:
-        repo_lock = repo_locks[(common_dir_stat.st_dev, common_dir_stat.st_ino)]
-    with repo_lock:
-        code, remotes = git("remote", capture=True)
-        if code:
-            return Result(repo, project, "FAILED", "", "", log)
-        if "origin" not in remotes.split("\n"):
-            return Result(repo, project, "SKIPPED (no origin)", "", "", log)
-        before_code, head = git(
-            "rev-parse", "--git-path", "FETCH_HEAD", "--verify", "-q", "HEAD", capture=True
+    if "origin" not in remotes.split("\n"):
+        return Result(repo, project, "SKIPPED (no origin)", "", "", log)
+    code, branch = git("symbolic-ref", "-q", "HEAD", capture=True)
+    if code == 1 and not stop.is_set():
+        return Result(repo, project, "SKIPPED (detached HEAD)", "", "", log)
+    if code:
+        return Result(repo, project, "FAILED", "", "", log)
+    before_code, head = git(
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "MERGE_HEAD",
+        "--verify",
+        "-q",
+        "HEAD",
+        capture=True,
+    )
+    merge_head, _, before = head.rpartition("\n")
+    if before_code:
+        before = "none"
+    fetch = ("fetch", "--all", "--prune")
+    pull = ("pull", "--ff-only")
+    reusable_origin = None
+    if (
+        remotes == "origin"
+        and merge_head
+        and not os.path.lexists(merge_head)
+        and not stop.is_set()
+    ):
+        branch_key = f"branch.{branch.removeprefix('refs/heads/')}"
+        config_code, config = git(
+            "config",
+            "--null",
+            "--get-regexp",
+            r"^(remote\.origin\.(fetch|url|skipdefaultupdate|skipfetchall)"
+            r"|branch\..*\.(remote|merge|rebase)|pull\.|url\.|includeif\."
+            r"|extensions\.worktreeconfig|submodule\.recurse)",
+            capture=True,
         )
-        fetch_head, _, before = head.rpartition("\n")
-        if before_code:
-            before = "none"
-        if stop.is_set():
-            return Result(repo, project, "FAILED", before, "", log)
-        print(f"Fetching updates for {repo}", file=sys.stderr, flush=True)
-        if git("fetch", "--all", "--prune")[0] or stop.is_set():
-            return Result(repo, project, "FAILED", before, "", log)
-        command = ("pull", "--ff-only")
-        env = None
-        if remotes == "origin" and not before_code and fetch_head:
-            code, settings = git(
-                "config", "--null", "--get-regexp",
-                r"^(remote\.origin\.(fetch|skipfetchall|skipdefaultupdate)"
-                r"|branch\..*\.rebase|pull\..*|submodule\.recurse|fetch\.(all|recursesubmodules))$",
-                capture=True,
+        entries = [record.partition("\n") for record in config.split("\0") if record]
+        if (
+            config_code == 0
+            and [value for key, _, value in entries if key == "remote.origin.fetch"]
+            == ["+refs/heads/*:refs/remotes/origin/*"]
+            and [value for key, _, value in entries if key == f"{branch_key}.remote"]
+            == ["origin"]
+            and not any(
+                key.startswith("pull.")
+                or key
+                in (
+                    "remote.origin.skipdefaultupdate",
+                    "remote.origin.skipfetchall",
+                    f"{branch_key}.rebase",
+                )
+                for key, _, _ in entries
             )
-            if not code and settings == "remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*\0":
-                fetch_path = Path(repo) / fetch_head
-                try:
-                    entries = fetch_path.read_bytes().split(b"\n")
-                except OSError:
-                    entries = []
-                merge_targets = [
-                    os.fsdecode(oid)
-                    for oid, separator, fields in (entry.partition(b"\t") for entry in entries)
-                    if separator and fields.startswith(b"\t")
+        ):
+            index_code, unmerged = git("ls-files", "--unmerged", capture=True)
+            if index_code == 0 and not unmerged:
+                fetch = ()
+                pull = (*pull, "--all", "--prune")
+                urls = [
+                    value for key, _, value in entries if key == "remote.origin.url"
                 ]
-                if len(merge_targets) == 1 and not fetch_path.with_name("MERGE_HEAD").exists():
-                    code, unmerged = git("ls-files", "--unmerged", capture=True)
-                    if not code and not unmerged:
-                        code, base = git("merge-base", "HEAD", "FETCH_HEAD", capture=True)
-                        if not code and base in (before, merge_targets[0]):
-                            command = ("merge", "--ff-only", "FETCH_HEAD")
-                            env = dict(git_env)
-                            env.setdefault("GIT_REFLOG_ACTION", "pull --ff-only")
+                upstreams = [
+                    value for key, _, value in entries if key == f"{branch_key}.merge"
+                ]
+                if (
+                    before_code == 0
+                    and len(urls) == 1
+                    and (
+                        urls[0].startswith(("/", "file:///", "https://", "ssh://"))
+                        or (
+                            urls[0].startswith("git@")
+                            and ":" in urls[0]
+                            and "::" not in urls[0]
+                        )
+                    )
+                    and len(upstreams) == 1
+                    and upstreams[0].startswith("refs/heads/")
+                    and not any(
+                        key.startswith(("includeif.", "url."))
+                        or key in ("extensions.worktreeconfig", "submodule.recurse")
+                        for key, _, _ in entries
+                    )
+                ):
+                    reusable_origin = urls[0]
+                if (
+                    reusable_origin is not None
+                    and reusable_origin == fetched_origin
+                    and not stop.is_set()
+                ):
+                    ancestor_code, _ = git(
+                        "merge-base", "--is-ancestor", "HEAD", "@{upstream}"
+                    )
+                    if ancestor_code == 0:
+                        pull = ("merge", "--ff-only", "@{upstream}")
+    fetch_failed = False
+    for phase, command in (("FETCH", fetch), ("PULL", pull)):
         if stop.is_set():
             return Result(repo, project, "FAILED", before, "", log)
-        print(f"Updating {repo}", file=sys.stderr, flush=True)
-        if git(*command, env=env)[0]:
-            return Result(repo, project, "FAILED", before, "", log)
-        code, after = git("rev-parse", "--verify", "HEAD", capture=True)
-        if code:
-            return Result(repo, project, "FAILED", before, "", log)
-        return Result(
-            repo,
-            project,
-            "UP-TO-DATE" if before == after else "UPDATED",
-            before,
-            after,
-            log,
-        )
+        if command:
+            action = "Fetching updates for" if phase == "FETCH" else "Updating"
+            print(f"{action} {repo}", file=sys.stderr, flush=True)
+            code, _ = git(*command)
+            if code:
+                if phase == "FETCH":
+                    fetch_failed = True
+                    print(
+                        f"Fetch failed for {repo}. Trying a fast-forward pull.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                else:
+                    return Result(repo, project, "FAILED", before, "", log)
+    code, after = git("rev-parse", "--verify", "HEAD", capture=True)
+    if code:
+        return Result(repo, project, "FAILED", before, "", log)
+    return Result(
+        repo,
+        project,
+        "UP-TO-DATE" if before == after else "UPDATED",
+        before,
+        after,
+        log,
+        fetched_origin=reusable_origin,
+        fetch_failed=fetch_failed,
+    )
+
+
+def list_worktrees(
+    repo: str, *, root: Path, env: dict[str, str]
+) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(
+        ("git", "-C", repo, "worktree", "list", "--porcelain", "-z"),
+        cwd=root,
+        env=env,
+        stdout=subprocess.PIPE,
+        check=False,
+    )
+
+
+def discover(root: Path, fd: str, env: dict[str, str], *, jobs: int = 1) -> list[str]:
+    try:
+        found = subprocess.run(
+            (fd, "-H", "-s", "-t", "d", "-t", "f", "-g", ".git", "--prune", "-0"),
+            cwd=root,
+            env=env,
+            stdout=subprocess.PIPE,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise DiscoveryError(str(exc)) from exc
+    repos_by_path = {}
+    for path in found.split(b"\0"):
+        if path:
+            repo = os.path.dirname(os.fsdecode(path).rstrip("/")) or "."
+            repos_by_path[Path(repo)] = repo
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as executor:
+        for listing in executor.map(
+            partial(list_worktrees, root=root, env=env), tuple(repos_by_path.values())
+        ):
+            if listing.returncode == 0:
+                for record in listing.stdout.split(b"\0\0"):
+                    entry, *attributes = record.split(b"\0")
+                    if (
+                        entry.startswith(b"worktree ")
+                        and b"bare" not in attributes
+                        and not any(
+                            attribute.startswith(b"prunable ")
+                            for attribute in attributes
+                        )
+                    ):
+                        checkout = Path(
+                            os.fsdecode(entry.removeprefix(b"worktree "))
+                        ).resolve()
+                        if checkout.is_relative_to(root) and checkout.is_dir():
+                            relative = checkout.relative_to(root)
+                            repos_by_path.setdefault(
+                                relative, "." if checkout == root else f"./{relative}"
+                            )
+    return sorted(repos_by_path.values())
+
+
+def sync_groups(
+    root: Path,
+    repos: list[str],
+    log_dir: Path,
+    jobs: int,
+    stop: threading.Event,
+    run: GitRunner,
+    on_result: Callable[[int, Result], None],
+) -> list[Result]:
+    results: list[Result] = []
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=jobs)
+    futures = {}
+
+    def report(result: Result) -> None:
+        results.append(result)
+        on_result(len(results), result)
+
+    def submit_next(
+        group: deque[tuple[str, str, Path]], fetched_origin: str | None = None
+    ) -> None:
+        if group:
+            repo, project, log = group.popleft()
+            futures[
+                executor.submit(sync_repo, repo, project, log, stop, run, fetched_origin)
+            ] = (repo, project, log, group)
+
+    try:
+        groups = defaultdict(deque)
+        probes = []
+        for index, repo in enumerate(repos):
+            project = "root" if repo == "." else repo.removeprefix("./").split("/", 1)[0]
+            log = log_dir / str(index)
+            probe = executor.submit(
+                run, repo, log, stop, "rev-parse", "--git-common-dir", capture=True
+            )
+            probes.append((repo, project, log, probe))
+        for repo, project, log, probe in probes:
+            try:
+                code, common_dir = probe.result()
+                if code == 0:
+                    identity = (root / repo / common_dir).stat()
+                    groups[identity.st_dev, identity.st_ino].append(
+                        (repo, project, log)
+                    )
+                else:
+                    report(Result(repo, project, "FAILED", "", "", log))
+            except (OSError, subprocess.SubprocessError) as exc:
+                log.write_text(f"{exc}\n")
+                report(Result(repo, project, "FAILED", "", "", log))
+        for group in groups.values():
+            submit_next(group)
+        while futures:
+            done, _ = concurrent.futures.wait(
+                futures, return_when=concurrent.futures.FIRST_COMPLETED
+            )
+            for future in done:
+                repo, project, log, group = futures.pop(future)
+                try:
+                    result = future.result()
+                except (OSError, subprocess.SubprocessError) as exc:
+                    log.write_text(f"{exc}\n")
+                    result = Result(repo, project, "FAILED", "", "", log)
+                report(result)
+                submit_next(group, result.fetched_origin)
+    except KeyboardInterrupt:
+        stop.set()
+        for future in futures:
+            future.cancel()
+        print("Sync interrupted. Stopping Git processes.", file=sys.stderr)
+        raise
+    finally:
+        executor.shutdown(wait=True, cancel_futures=True)
+    return results
 
 
 def report_results(results: list[Result]) -> int:
@@ -141,12 +368,15 @@ def report_results(results: list[Result]) -> int:
         detail = ""
         if result.status == "UPDATED":
             detail = f" ({result.before[:8]} -> {result.after[:8]})"
+        if result.fetch_failed:
+            detail += " (fetch failed)"
         print(f"{result.repo}: {result.status}{detail}")
-        if result.status == "FAILED" and result.log.exists():
+        if (result.status == "FAILED" or result.fetch_failed) and result.log.exists():
             with result.log.open("r", encoding="utf-8", errors="replace") as log:
                 shutil.copyfileobj(log, sys.stdout)
     failed = [result.repo for result in results if result.status == "FAILED"]
-    status = int(bool(failed))
+    fetch_errors = [result.repo for result in results if result.fetch_failed]
+    status = int(bool(failed or fetch_errors))
     if len(results) == 1:
         return status
 
@@ -171,6 +401,9 @@ def report_results(results: list[Result]) -> int:
     if failed:
         print("\nFailed repositories")
         print("\n".join(failed))
+    if fetch_errors:
+        print("\nRepositories with fetch errors")
+        print("\n".join(fetch_errors))
     return status
 
 
@@ -206,23 +439,12 @@ def main() -> int:
         local_env = subprocess.check_output(
             ("git", "rev-parse", "--local-env-vars"), text=True
         ).splitlines()
-        git_env = {key: value for key, value in os.environ.items() if key not in local_env}
-        git_env["GIT_TERMINAL_PROMPT"] = "0"
-        found = subprocess.run(
-            (fd, "-H", "-s", "-t", "d", "-t", "f", "-g", ".git", "--prune", "-0"),
-            cwd=root,
-            env=git_env,
-            stdout=subprocess.PIPE,
-            check=True,
-        ).stdout
-    except (OSError, subprocess.CalledProcessError) as exc:
+        env = {key: value for key, value in os.environ.items() if key not in local_env}
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        repos = discover(root, fd, env, jobs=int(jobs))
+    except (DiscoveryError, OSError, subprocess.CalledProcessError) as exc:
         print(f"Could not search {root} for repositories: {exc}", file=sys.stderr)
         return 1
-    repos = sorted(
-        os.path.dirname(os.fsdecode(path).rstrip("/")) or "."
-        for path in found.split(b"\0")
-        if path
-    )
     if not repos:
         print(f"No Git repositories found under {root}.")
         return 0
@@ -243,53 +465,29 @@ def main() -> int:
             file=sys.stderr,
             flush=True,
         )
-    results = []
-    repo_locks = defaultdict(threading.Lock)
-    repo_locks_guard = threading.Lock()
+
+    def progress(completed: int, result: Result) -> None:
+        if len(repos) > 1:
+            print(
+                f"[{completed}/{len(repos)}] {result.repo}: {result.status}",
+                file=sys.stderr,
+                flush=True,
+            )
+
     try:
         with tempfile.TemporaryDirectory(prefix="git-sync-") as tmp:
-            executor = concurrent.futures.ThreadPoolExecutor(max_workers=int(jobs))
             try:
-                futures = {}
-                for index, repo in enumerate(repos):
-                    project = "root" if repo == "." else repo.removeprefix("./").split("/", 1)[0]
-                    futures[
-                        executor.submit(
-                            sync_repo,
-                            repo,
-                            project,
-                            Path(tmp) / str(index),
-                            stop,
-                            repo_locks,
-                            repo_locks_guard,
-                            git_env,
-                        )
-                    ] = (repo, project)
-                for completed, future in enumerate(
-                    concurrent.futures.as_completed(futures), 1
-                ):
-                    repo, project = futures[future]
-                    try:
-                        result = future.result()
-                    except (OSError, subprocess.SubprocessError) as exc:
-                        log = Path(tmp) / f"error-{completed}"
-                        log.write_text(f"{exc}\n")
-                        result = Result(repo, project, "FAILED", "", "", log)
-                    results.append(result)
-                    if len(repos) > 1:
-                        print(
-                            f"[{completed}/{len(repos)}] {repo}: {result.status}",
-                            file=sys.stderr,
-                            flush=True,
-                        )
+                results = sync_groups(
+                    root,
+                    repos,
+                    Path(tmp),
+                    int(jobs),
+                    stop,
+                    partial(run_git, cwd=root, env=env),
+                    progress,
+                )
             except KeyboardInterrupt:
-                stop.set()
-                for future in futures:
-                    future.cancel()
-                print("Sync interrupted. Stopping Git processes.", file=sys.stderr)
                 return 130
-            finally:
-                executor.shutdown(wait=True, cancel_futures=True)
             return report_results(results)
     finally:
         for sig, handler in old_handlers.items():
