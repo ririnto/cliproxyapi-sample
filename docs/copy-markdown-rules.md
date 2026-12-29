@@ -24,10 +24,3 @@ Run `pnpm check:markdownlint-cli2` before and after adding a temporary Markdown 
 Put a box-drawing character such as U+2514 in a code block and expect `docs/no-box-drawing`.
 Replace it with `+--` and check that the diagnostic disappears.
 Remove the temporary file.
-
-## Optional TypeScript script check
-
-The [script check](../tests/checks/check-typescript-scripts.ts) runs independently of Markdownlint.
-Copy it with its [allowlist](../tests/checks/typescript-script-allowlist.json) and the `check:typescript-scripts` script from the package manifest.
-Run `pnpm check:typescript-scripts` at the destination Git root.
-For each reported `.cjs` or `.mjs` file, migrate it to TypeScript or record its exact relative path and the host requirement that prevents migration.
