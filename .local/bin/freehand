@@ -1,0 +1,2 @@
+#!/bin/sh
+exec uv run --no-project --system-certs --upgrade-package freehand-ai --with freehand-ai --with pip-system-certs freehand "$@"
