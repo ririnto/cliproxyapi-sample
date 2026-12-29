@@ -162,8 +162,8 @@
       }
     },
     "rea": {
-      "command": "npx",
-      "args": ["-y", "rea-agents@7.0.0", "mcp"]
+      "command": "bun",
+      "args": ["x", "rea-agents", "mcp"]
     }
   }
 }
