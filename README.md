@@ -72,6 +72,7 @@ Docker Desktop에서는 host networking을 먼저 활성화해야 한다.
 
 ### GPT Persistent 모드
 
+이 샘플에서는 Codex API 키 라우트에서만 Persistent를 지원합니다.
 `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6.2-sol`의 Persistent는 Codex 선택기에서 선택합니다.
 선택기는 Responses 요청에 `reasoning.effort: disabled`를 보내고, Codex API 키 라우트의 프록시 규칙은 이 값만 `medium`으로 재정의합니다.
 일반 추론 강도와 Claude Code·OpenCode의 기본 설정은 유지합니다.
@@ -82,7 +83,6 @@ Persistent는 모델 이름 접미사나 일반 추론 강도가 아닙니다.
 `pnpm generate:cliproxyapi`는 프록시 설정을 생성합니다.
 기존 설치에는 조건부 payload 규칙을 병합하고 선택기 파일을 갱신합니다.
 Codex API 키 라우트에서 이 모델을 사용하면 해당 모델의 `thinking.modes`에 `persistent`를 추가합니다.
-CLIProxyAPI 8.1.40의 기본 Codex OAuth 카탈로그에서는 이 모델의 `disabled` 요청이 payload 규칙 적용 전에 거부됩니다.
 
 ## 모델 목록 확인
 
@@ -99,8 +99,7 @@ GPT가 보이지 않으면 서비스를 실행한 환경에서 Codex 로그인�
 
 ### 공급자별 호환성
 
-Codex OAuth에서 `gpt-6.3-astra`의 Persistent 모드는 [CLIProxyAPI v8.1.23](https://github.com/router-for-me/CLIProxyAPI/releases/tag/v8.1.23) 이상에서 모델 카탈로그를 통해 지원된다.
-Codex API 키로 같은 모델을 직접 등록할 때는 [설정 예시](config.example.yaml)의 `api-keys.codex`처럼 모델의 `thinking` 아래에 `modes: [persistent]`를 추가한다.
+Codex API 키로 `gpt-6.3-astra`를 직접 등록할 때는 [설정 예시](config.example.yaml)의 `api-keys.codex`처럼 모델의 `thinking` 아래에 `modes: [persistent]`를 추가한다.
 [Z.AI의 Anthropic Messages API](https://docs.z.ai/devpack/tool/claude)로 도구를 검색하려면 설치한 `zai` 그룹에 [샘플](config.example.yaml)의 `native-tool-search` 설정을 병합한다.
 프록시는 Codex의 `tool_search` 결과를 `defer_loading`과 `tool_reference`로 전달한다.
 
