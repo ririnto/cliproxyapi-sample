@@ -23,9 +23,7 @@ const isNewer = (candidate: readonly bigint[], current: readonly bigint[]) => {
   return false;
 };
 
-export const selectModelVersions = (
-  models: readonly { readonly slug: string }[]
-) => {
+const olderModelVersions = (models: readonly { readonly slug: string }[]) => {
   const byLane = new Map<string, { slug: string; version: bigint[] }>();
   const versioned = new Set<string>();
   for (const { slug } of models) {
@@ -39,11 +37,10 @@ export const selectModelVersions = (
       }
     }
   }
-  const latest = Array.from(byLane.values(), ({ slug }) => slug);
-  for (const slug of latest) {
+  for (const { slug } of byLane.values()) {
     versioned.delete(slug);
   }
-  return { latest, older: versioned };
+  return versioned;
 };
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -475,7 +472,7 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
     }
     return resolved;
   }).filter(({ slug }) => !excluded.has(slug));
-  const { older } = selectModelVersions(models);
+  const older = olderModelVersions(models);
   return {
     ...source,
     models: models.map((model) => {
@@ -491,58 +488,56 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
   };
 };
 
-if (import.meta.main) {
-  const document = parseDocument(
-    fs.readFileSync(new URL("models.yaml", import.meta.url), "utf-8"),
-    { schema: "core", stringKeys: true, resolveKnownTags: false }
-  );
-  const problem = document.errors.at(0) ?? document.warnings.at(0);
-  if (problem !== undefined) {
-    throw problem;
-  }
-  const policy: unknown = document.toJS({ maxAliasCount: 0 });
+const document = parseDocument(
+  fs.readFileSync(new URL("models.yaml", import.meta.url), "utf-8"),
+  { schema: "core", stringKeys: true, resolveKnownTags: false }
+);
+const problem = document.errors.at(0) ?? document.warnings.at(0);
+if (problem !== undefined) {
+  throw problem;
+}
+const policy: unknown = document.toJS({ maxAliasCount: 0 });
 
-  const args = process.argv.slice(2);
-  const check = args.includes("--check");
+const args = process.argv.slice(2);
+const check = args.includes("--check");
+if (check) {
+  args.splice(args.indexOf("--check"), 1);
+}
+const sourcePath = args.at(0);
+if (
+  args.length > 1 ||
+  sourcePath === "" ||
+  sourcePath?.startsWith("--") === true
+) {
+  throw new Error(
+    "Usage: node .codex/generate-model-catalog.ts [<source> | -] [--check]"
+  );
+}
+const source: unknown = JSON.parse(
+  sourcePath === undefined
+    ? await fetchSource(
+        "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json"
+      )
+    : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
+);
+if (!isRecord(source) || !isRecord(policy)) {
+  throw new TypeError("Expected catalog and policy mappings");
+}
+const file = "model_catalog.json";
+const input = JSON.stringify(resolveModelCatalog(policy, source), null, 2);
+using staging = fs.mkdtempDisposableSync(
+  path.join(tmpdir(), "model-generation-")
+);
+const staged = path.join(staging.path, file);
+fs.writeFileSync(staged, input);
+execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
+const content = fs.readFileSync(staged, "utf-8");
+const target = path.join(import.meta.dirname, file);
+if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
   if (check) {
-    args.splice(args.indexOf("--check"), 1);
+    throw new Error(`Regenerate stale model configuration: .codex/${file}`);
   }
-  const sourcePath = args.at(0);
-  if (
-    args.length > 1 ||
-    sourcePath === "" ||
-    sourcePath?.startsWith("--") === true
-  ) {
-    throw new Error(
-      "Usage: node .codex/generate-model-catalog.ts [<source> | -] [--check]"
-    );
-  }
-  const source: unknown = JSON.parse(
-    sourcePath === undefined
-      ? await fetchSource(
-          "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json"
-        )
-      : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
-  );
-  if (!isRecord(source) || !isRecord(policy)) {
-    throw new TypeError("Expected catalog and policy mappings");
-  }
-  const file = "model_catalog.json";
-  const input = JSON.stringify(resolveModelCatalog(policy, source), null, 2);
-  using staging = fs.mkdtempDisposableSync(
-    path.join(tmpdir(), "model-generation-")
-  );
-  const staged = path.join(staging.path, file);
-  fs.writeFileSync(staged, input);
-  execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
-  const content = fs.readFileSync(staged, "utf-8");
-  const target = path.join(import.meta.dirname, file);
-  if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
-    if (check) {
-      throw new Error(`Regenerate stale model configuration: .codex/${file}`);
-    }
-    const temporaryPath = `${target}.tmp`;
-    fs.writeFileSync(temporaryPath, content);
-    fs.renameSync(temporaryPath, target);
-  }
+  const temporaryPath = `${target}.tmp`;
+  fs.writeFileSync(temporaryPath, content);
+  fs.renameSync(temporaryPath, target);
 }
