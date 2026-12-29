@@ -46,11 +46,6 @@ const stage = (t: TestContext) => {
   t.after(() => {
     directory.remove();
   });
-  fs.mkdirSync(path.join(directory.path, ".codex"));
-  fs.copyFileSync(
-    path.join(root, ".codex/generate-model-catalog.ts"),
-    path.join(directory.path, ".codex/generate-model-catalog.ts")
-  );
   return directory.path;
 };
 
@@ -134,7 +129,9 @@ const checkRoute = async (
 
 const catalogFixture = (t: TestContext) => {
   const cwd = path.join(stage(t), ".codex");
+  fs.mkdirSync(cwd);
   const script = "generate-model-catalog.ts";
+  fs.copyFileSync(path.join(root, ".codex", script), path.join(cwd, script));
   const policy = path.join(cwd, "models.yaml");
   const output = path.join(cwd, "model_catalog.json");
   return {

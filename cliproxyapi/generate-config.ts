@@ -14,8 +14,6 @@ import {
   visit
 } from "yaml";
 
-import { selectModelVersions } from "../.codex/generate-model-catalog.ts";
-
 const root = path.resolve(import.meta.dirname, "..");
 const fetchSource = async (url: string) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
@@ -312,10 +310,40 @@ const renderConfig = (template: string, catalog: CatalogModel[]) => {
     ])
   );
   const entries = new Map(catalog.map((model) => [model.slug, model]));
-  const { latest } = selectModelVersions(
-    catalog.filter(({ visibility }) => visibility === "list")
-  );
-  const codexSlugs = new Set([...latest, ...codexContextWindows.keys()]);
+  const latestByLane = new Map<string, { slug: string; version: bigint[] }>();
+  for (const { slug, visibility } of catalog) {
+    const match =
+      visibility === "list"
+        ? /^gpt-(?<version>[0-9]+(?:\.[0-9]+)*)-(?<lane>[A-Za-z]+)$/u.exec(slug)
+            ?.groups
+        : undefined;
+    if (match) {
+      const version = match.version.split(".").map(BigInt);
+      const current = latestByLane.get(match.lane);
+      if (current === undefined) {
+        latestByLane.set(match.lane, { slug, version });
+      } else {
+        for (
+          let index = 0;
+          index < Math.max(version.length, current.version.length);
+          index += 1
+        ) {
+          const difference =
+            (version[index] ?? 0n) - (current.version[index] ?? 0n);
+          if (difference !== 0n) {
+            if (difference > 0n) {
+              latestByLane.set(match.lane, { slug, version });
+            }
+            break;
+          }
+        }
+      }
+    }
+  }
+  const codexSlugs = new Set([
+    ...Array.from(latestByLane.values(), ({ slug }) => slug),
+    ...codexContextWindows.keys()
+  ]);
   const codexContext = Array.from(codexSlugs, (slug) => {
     const target = entries.get(slug);
     return {
