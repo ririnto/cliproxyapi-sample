@@ -14,16 +14,9 @@ import {
   visit
 } from "yaml";
 
-import { selectModelVersions } from "../.codex/model-versions.ts";
-import {
-  proxyCodexModels,
-  withPersistentProviderModels
-} from "../.codex/persistent-models.ts";
+import { selectModelVersions } from "../.codex/generate-model-catalog.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
-const persistentPolicy: unknown = parseDocument(
-  fs.readFileSync(path.join(root, ".codex/models.yaml"), "utf-8")
-).toJS();
 const fetchSource = async (url: string) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!response.ok) {
@@ -390,52 +383,23 @@ const [catalogText, upstream] = await Promise.all([
     "https://raw.githubusercontent.com/router-for-me/CLIProxyAPI/refs/heads/main/config.example.yaml"
   )
 ]);
-const catalog = parseModels(JSON.parse(catalogText));
-const providerCatalog = withPersistentProviderModels(
-  JSON.parse(
-    await fetchSource(
-      "https://raw.githubusercontent.com/router-for-me/models/refs/heads/main/models.json"
-    )
-  ),
-  persistentPolicy
+const output = "config.example.yaml";
+using staging = fs.mkdtempDisposableSync(
+  path.join(tmpdir(), "model-generation-")
 );
-const input = renderConfig(applyTemplate(upstream), catalog);
-const file = "config.example.yaml";
-for (const [output, inputText] of [
-  [file, input],
-  [
-    ".codex/proxy_model_catalog.json",
-    JSON.stringify(
-      {
-        models: proxyCodexModels(
-          catalog,
-          persistentPolicy,
-          parseDocument(input).toJS()
-        )
-      },
-      null,
-      2
-    )
-  ],
-  [
-    ".codex/proxy_provider_catalog.json",
-    JSON.stringify(providerCatalog, null, 2)
-  ]
-] as const) {
-  using staging = fs.mkdtempDisposableSync(
-    path.join(tmpdir(), "model-generation-")
-  );
-  const staged = path.join(staging.path, path.basename(output));
-  fs.writeFileSync(staged, inputText);
-  execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
-  const content = fs.readFileSync(staged, "utf-8");
-  const target = path.join(root, output);
-  if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
-    if (check) {
-      throw new Error(`Regenerate stale model configuration: ${output}`);
-    }
-    const temporaryPath = `${target}.tmp`;
-    fs.writeFileSync(temporaryPath, content);
-    fs.renameSync(temporaryPath, target);
+const staged = path.join(staging.path, output);
+fs.writeFileSync(
+  staged,
+  renderConfig(applyTemplate(upstream), parseModels(JSON.parse(catalogText)))
+);
+execFileSync("pnpm", ["exec", "ultracite", "fix", staged], { cwd: root });
+const content = fs.readFileSync(staged, "utf-8");
+const target = path.join(root, output);
+if (!fs.existsSync(target) || fs.readFileSync(target, "utf-8") !== content) {
+  if (check) {
+    throw new Error(`Regenerate stale model configuration: ${output}`);
   }
+  const temporaryPath = `${target}.tmp`;
+  fs.writeFileSync(temporaryPath, content);
+  fs.renameSync(temporaryPath, target);
 }

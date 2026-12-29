@@ -7,10 +7,9 @@ Keep its provider settings and [picker policy](../README.md#codex-선택기-정�
 
 ```sh
 mkdir -p .codex
-cp -i "$sample/.codex/generate-model-catalog.ts" "$sample/.codex/model-versions.ts" .codex/
+cp -i "$sample/.codex/generate-model-catalog.ts" .codex/
 ```
 
-Copy both files from the same revision.
 Compare the destination's `.codex/models.yaml` with the [sample policy](../.codex/models.yaml).
 
 Install Node.js, pnpm, `yaml` and Ultracite in the destination.
