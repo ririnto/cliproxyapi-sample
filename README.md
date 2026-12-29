@@ -231,6 +231,17 @@ macOS에서 `lean_verify`는 Lake의 Seatbelt 샌드박스를 사용하며 의�
 
 ## FreeHand 설정 설치
 
+[FreeHand 실행기](.local/bin/freehand)는 `uv`로 FreeHand를 실행하고 `freehand-ai` 업데이트를 확인한다.
+일반 터미널과 Herdr에서 같은 `freehand` 명령을 사용한다.
+`uv`를 `PATH`에서 찾을 수 있어야 하며, `$HOME/.local/bin`은 다른 FreeHand 설치 경로보다 먼저 둔다.
+기존 Herdr 전용 별칭이 있으면 셸 설정에서 제거하고 새 셸을 시작한다.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 .local/bin/freehand "$HOME/.local/bin/freehand"
+freehand --version
+```
+
 [FreeHand 설정](.freehand/config.json)의 프록시 주소와 사용할 모델을 [실행 중인 프록시](#모델-목록-확인)와 대조한다.
 [인증 템플릿](.freehand/auth.json)의 예시 값으로 기존 로그인 정보를 덮어쓰지 않는다.
 MCP 서버만 추가할 때는 `mcp_servers`만 병합한다.
@@ -247,22 +258,6 @@ freehand mcp list
 로컬 서버에는 Bun과 `npx`가 필요하며 `ddgs`가 없으면 `uvx`를 사용한다.
 Context7을 사용하려면 FreeHand를 실행하는 환경에 `CONTEXT7_API_KEY`를 설정한다.
 `freehand mcp tools <서버명>`으로 각 서버의 연결을 확인한다.
-
-### Herdr에서 FreeHand 상태 표시
-
-[freehand-cli](.local/bin/freehand-cli)는 Herdr에 FreeHand의 상태와 세션 재개 명령을 보내는 선택적 실행기다.
-원본 `freehand`가 `PATH`에 있어야 한다.
-
-```sh
-mkdir -p "$HOME/.local/bin"
-install -m 755 .local/bin/freehand-cli "$HOME/.local/bin/freehand-cli"
-freehand-cli --version
-```
-
-uv나 pipx로 설치했다면 실행기가 `freehand`의 가상환경을 찾는다.
-Herdr에서 `freehand-cli`를 실행하면 작업 중, 입력 대기, 유휴 상태가 표시된다.
-[셸 설정](.zshrc)을 적용하면 Herdr의 대화형 zsh에서만 `freehand`가 이 실행기를 사용한다.
-원본을 직접 실행하려면 `command freehand`를 사용한다.
 
 ## 사용자 지침과 Cursor 규칙 설치
 
