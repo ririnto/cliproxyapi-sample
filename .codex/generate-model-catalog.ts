@@ -5,20 +5,48 @@ import path from "node:path";
 
 import { parseDocument } from "yaml";
 
-import { selectModelVersions } from "./model-versions.ts";
-import { withPersistentModels } from "./persistent-models.ts";
+const versionedSlug =
+  /^gpt-(?<version>[0-9]+(?:\.[0-9]+)*)-(?<lane>[A-Za-z]+)$/u;
+
+const isNewer = (candidate: readonly bigint[], current: readonly bigint[]) => {
+  for (
+    let index = 0;
+    index < Math.max(candidate.length, current.length);
+    index += 1
+  ) {
+    const part = candidate[index] ?? 0n;
+    const previous = current[index] ?? 0n;
+    if (part !== previous) {
+      return part > previous;
+    }
+  }
+  return false;
+};
+
+export const selectModelVersions = (
+  models: readonly { readonly slug: string }[]
+) => {
+  const byLane = new Map<string, { slug: string; version: bigint[] }>();
+  const versioned = new Set<string>();
+  for (const { slug } of models) {
+    const groups = versionedSlug.exec(slug)?.groups;
+    if (groups) {
+      versioned.add(slug);
+      const version = groups.version.split(".").map(BigInt);
+      const current = byLane.get(groups.lane);
+      if (!current || isNewer(version, current.version)) {
+        byLane.set(groups.lane, { slug, version });
+      }
+    }
+  }
+  const latest = Array.from(byLane.values(), ({ slug }) => slug);
+  for (const slug of latest) {
+    versioned.delete(slug);
+  }
+  return { latest, older: versioned };
+};
 
 const root = path.resolve(import.meta.dirname, "..");
-const document = parseDocument(
-  fs.readFileSync(new URL("models.yaml", import.meta.url), "utf-8"),
-  { schema: "core", stringKeys: true, resolveKnownTags: false }
-);
-const problem = document.errors.at(0) ?? document.warnings.at(0);
-if (problem !== undefined) {
-  throw problem;
-}
-const policy: unknown = document.toJS({ maxAliasCount: 0 });
-
 const fetchSource = async (url: string) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!response.ok) {
@@ -291,6 +319,65 @@ const checkPolicy = (
   }
 };
 
+const applyPersistentModes = (
+  upstream: ReadonlyMap<string, CatalogModel>,
+  overrides: Iterable<CatalogModel>
+) => {
+  const budgetTemplate = [...upstream.values()].find(
+    ({ model_messages }) =>
+      isRecord(model_messages) &&
+      isRecord(model_messages.persistent_turn_budget)
+  )?.model_messages;
+  const instructionTemplate = [...upstream.values()].find(
+    ({ model_messages }) =>
+      isRecord(model_messages) &&
+      typeof model_messages.persistent_instructions === "string" &&
+      model_messages.persistent_instructions.trim() !== ""
+  )?.model_messages;
+  for (const { slug, modes } of [...overrides].filter(
+    (model) => model.modes !== undefined
+  )) {
+    if (
+      !Array.isArray(modes) ||
+      modes.length !== 1 ||
+      modes[0] !== "persistent"
+    ) {
+      throw new TypeError("Expected modes: [persistent]");
+    }
+    const model = upstream.get(slug);
+    if (!model?.supported_reasoning_levels) {
+      throw new Error(`Missing reasoning levels for ${slug}`);
+    }
+    if (
+      !model.supported_reasoning_levels.some(
+        ({ effort }) => effort === "persistent"
+      )
+    ) {
+      model.supported_reasoning_levels = [
+        ...model.supported_reasoning_levels,
+        {
+          effort: "persistent",
+          description: "Keep working on long-running tasks"
+        }
+      ];
+    }
+    const messages = model.model_messages;
+    if (isRecord(messages) && isRecord(budgetTemplate)) {
+      model.model_messages = {
+        ...messages,
+        ...(isRecord(instructionTemplate) &&
+          (typeof messages.persistent_instructions !== "string" ||
+            messages.persistent_instructions.trim() === "") && {
+            persistent_instructions: instructionTemplate.persistent_instructions
+          }),
+        persistent_turn_budget:
+          messages.persistent_turn_budget ??
+          budgetTemplate.persistent_turn_budget
+      };
+    }
+  }
+};
+
 const resolveModelCatalog = (config: unknown, source: unknown) => {
   if (!isRecord(config) || !isRecord(source)) {
     throw new TypeError(
@@ -341,18 +428,16 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
       });
     }
   }
-  const configured = withPersistentModels([...upstream.values()], {
-    models: [...overrides.values()]
-  });
+  applyPersistentModes(upstream, overrides.values());
   const descriptions = new Map<string, string>();
-  for (const model of configured) {
+  for (const model of upstream.values()) {
     for (const level of model.supported_reasoning_levels ?? []) {
       if ("description" in level && !descriptions.has(level.effort)) {
         descriptions.set(level.effort, level.description);
       }
     }
   }
-  const models = Array.from(configured, (base) => {
+  const models = Array.from(upstream.values(), (base) => {
     const {
       "exclude-effort": removed,
       modes: _modes,
@@ -406,34 +491,44 @@ const resolveModelCatalog = (config: unknown, source: unknown) => {
   };
 };
 
-const args = process.argv.slice(2);
-const check = args.includes("--check");
-if (check) {
-  args.splice(args.indexOf("--check"), 1);
-}
-const sourcePath = args.at(0);
-if (
-  args.length > 1 ||
-  sourcePath === "" ||
-  sourcePath?.startsWith("--") === true
-) {
-  throw new Error(
-    "Usage: node .codex/generate-model-catalog.ts [<source> | -] [--check]"
+if (import.meta.main) {
+  const document = parseDocument(
+    fs.readFileSync(new URL("models.yaml", import.meta.url), "utf-8"),
+    { schema: "core", stringKeys: true, resolveKnownTags: false }
   );
-}
-const source: unknown = JSON.parse(
-  sourcePath === undefined
-    ? await fetchSource(
-        "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json"
-      )
-    : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
-);
-if (!isRecord(source) || !isRecord(policy)) {
-  throw new TypeError("Expected catalog and policy mappings");
-}
-const file = "model_catalog.json";
-const input = JSON.stringify(resolveModelCatalog(policy, source), null, 2);
-{
+  const problem = document.errors.at(0) ?? document.warnings.at(0);
+  if (problem !== undefined) {
+    throw problem;
+  }
+  const policy: unknown = document.toJS({ maxAliasCount: 0 });
+
+  const args = process.argv.slice(2);
+  const check = args.includes("--check");
+  if (check) {
+    args.splice(args.indexOf("--check"), 1);
+  }
+  const sourcePath = args.at(0);
+  if (
+    args.length > 1 ||
+    sourcePath === "" ||
+    sourcePath?.startsWith("--") === true
+  ) {
+    throw new Error(
+      "Usage: node .codex/generate-model-catalog.ts [<source> | -] [--check]"
+    );
+  }
+  const source: unknown = JSON.parse(
+    sourcePath === undefined
+      ? await fetchSource(
+          "https://raw.githubusercontent.com/openai/codex/refs/heads/main/codex-rs/models-manager/models.json"
+        )
+      : fs.readFileSync(sourcePath === "-" ? 0 : sourcePath, "utf-8")
+  );
+  if (!isRecord(source) || !isRecord(policy)) {
+    throw new TypeError("Expected catalog and policy mappings");
+  }
+  const file = "model_catalog.json";
+  const input = JSON.stringify(resolveModelCatalog(policy, source), null, 2);
   using staging = fs.mkdtempDisposableSync(
     path.join(tmpdir(), "model-generation-")
   );

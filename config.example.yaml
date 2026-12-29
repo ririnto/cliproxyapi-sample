@@ -16,9 +16,8 @@ config-version: 8
 # to official URLs. Files and URLs are refreshed every 3 hours and on source changes.
 # Home mode never loads the general catalog, even when explicitly configured.
 models:
-  # catalog: ""
-  catalog: /absolute/path/to/.codex/proxy_provider_catalog.json
-  codex-catalog: /absolute/path/to/.codex/proxy_model_catalog.json
+  catalog: ""
+  codex-catalog: ""
   devin-catalog: ""
 
 # Listener, TLS, network discovery, and server operation.

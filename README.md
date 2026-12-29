@@ -73,25 +73,16 @@ Docker Desktop에서는 host networking을 먼저 활성화해야 한다.
 ### GPT Persistent 모드
 
 `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6.2-sol`의 Persistent는 Codex 선택기에서 선택합니다.
-선택기는 Responses 요청에 `reasoning.effort: disabled`를 보내고, 프록시는 이 값만 `medium`으로 재정의합니다.
+선택기는 Responses 요청에 `reasoning.effort: disabled`를 보내고, Codex API 키 라우트의 프록시 규칙은 이 값만 `medium`으로 재정의합니다.
 일반 추론 강도와 Claude Code·OpenCode의 기본 설정은 유지합니다.
 Persistent는 모델 이름 접미사나 일반 추론 강도가 아닙니다.
 
 대상 모델은 `.codex/models.yaml`의 `modes: [persistent]`에서 관리합니다.
-`pnpm generate:model-catalog`는 선택기를 생성합니다.
-`pnpm generate:cliproxyapi`는 라우트와 두 프록시 카탈로그를 생성합니다.
-`proxy_model_catalog.json`은 원래 강도와 라우트별 템플릿을 보존하고, `proxy_provider_catalog.json`은 OAuth capability를 제공합니다.
-두 프록시 카탈로그는 `.codex/`에 저장됩니다.
-설치할 때 파일을 복사하고 샘플의 `models.catalog`와 `models.codex-catalog`를 복사한 파일의 절대 경로로 바꿉니다.
-경로의 `~`나 환경 변수는 확장되지 않습니다.
-
-```sh
-cp -i .codex/proxy_model_catalog.json .codex/proxy_provider_catalog.json "$HOME/.codex/"
-```
-
-Docker에서는 두 파일도 컨테이너에 읽기 전용으로 마운트하고 컨테이너 내부의 절대 경로를 사용합니다.
-기존 설치에는 이 두 경로, 조건부 payload 규칙, 해당 API 키 모델의 `thinking.modes`만 병합합니다.
-선택기 파일도 갱신하되 기존 키·라우트·다른 모델 설정은 보존합니다.
+`pnpm generate:model-catalog`는 Codex가 `model_catalog_json`으로 읽는 로컬 선택기를 생성합니다.
+`pnpm generate:cliproxyapi`는 프록시 설정을 생성합니다.
+기존 설치에는 조건부 payload 규칙을 병합하고 선택기 파일을 갱신합니다.
+Codex API 키 라우트에서 이 모델을 사용하면 해당 모델의 `thinking.modes`에 `persistent`를 추가합니다.
+CLIProxyAPI 8.1.40의 기본 Codex OAuth 카탈로그에서는 이 모델의 `disabled` 요청이 payload 규칙 적용 전에 거부됩니다.
 
 ## 모델 목록 확인
 
@@ -417,7 +408,7 @@ Codex CLI를 재시작한다.
 
 생성한 파일을 직접 수정하지 않는다.
 `pnpm check:cliproxyapi`와 `pnpm check:model-catalog`는 차이가 있어도 파일을 덮어쓰지 않는다.
-선택기와 프록시는 [버전을 비교](.codex/model-versions.ts)할 때 서로 다른 후보를 사용한다.
+선택기와 프록시는 버전을 비교할 때 서로 다른 후보를 사용한다.
 선택기는 제외 목록을 먼저 적용한다.
 프록시는 Codex OAuth에 `visibility: list`인 최신 버전과 직접 지정한 모델을 포함한다.
 

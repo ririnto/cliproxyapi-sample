@@ -1,9 +1,3 @@
-- anchor: '  catalog: ""'
-  comment: true
-  insert: "  catalog: /absolute/path/to/.codex/proxy_provider_catalog.json"
-- anchor: '  codex-catalog: ""'
-  replace: true
-  insert: "  codex-catalog: /absolute/path/to/.codex/proxy_model_catalog.json"
 - anchor: "    request-retry: 3"
   comment: true
   insert: "    request-retry: 1"
