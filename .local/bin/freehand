@@ -1,2 +1,7 @@
 #!/bin/sh
-exec uv run --no-project --system-certs --upgrade-package freehand-ai --with freehand-ai --with pip-system-certs freehand "$@"
+if [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ] && [ -n "${HERDR_SOCKET_PATH:-}" ]; then
+    set -- python -I "$(dirname "$0")/freehand-herdr.py" "$@"
+else
+    set -- freehand "$@"
+fi
+exec uv run --no-project --system-certs --upgrade-package freehand-ai --with freehand-ai --with pip-system-certs "$@"
