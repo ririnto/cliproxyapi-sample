@@ -14,5 +14,11 @@ Write SQL keywords and unquoted identifiers in uppercase, preserving the declare
 
 ## Check changes
 
+Test observable behavior through actual consumers, commands, or rendered interfaces.
+Remove tests that merely compare fixed source or configuration strings or restate declared inputs.
+Document workflows and non-obvious contracts instead of duplicating values discoverable in code, configuration, or CLI help.
+Keep code self-explanatory and omit redundant comments.
+Preserve mandatory notices, non-obvious safety constraints, and actual security or output contracts.
+
 Run `pnpm check` before handoff.
 For Copilot payload changes, confirm the [local proxy checks](README.md#로컬-검사와-ci) ran without skips.
