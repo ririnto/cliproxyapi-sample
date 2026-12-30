@@ -1263,3 +1263,82 @@ await it("checks OAuth route visibility against the TLA+ model", (t) => {
     }
   );
 });
+
+await it("classifies every bounded mixture of API, OAuth, disabled and absent routes", (t) => {
+  const cwd = proxyFixture(t);
+  const states = ["absent", "disabled", "oauth", -1, 0, 2] as const;
+  for (const first of states) {
+    for (const second of states) {
+      for (const third of states) {
+        const slots = [first, second, third].map((state, index) => ({
+          state,
+          provider: `provider-${index}`,
+          model: `model-${index}`
+        }));
+        const api = slots.flatMap(({ state, provider, model }) =>
+          typeof state === "number" || state === "disabled"
+            ? [
+                {
+                  name: provider,
+                  priority: typeof state === "number" ? state : 0,
+                  disabled: state === "disabled",
+                  models: [{ name: model, alias: "shared" }]
+                }
+              ]
+            : []
+        );
+        const oauth = Object.fromEntries(
+          slots.flatMap(({ state, provider, model }) =>
+            state === "oauth"
+              ? [[provider, [{ name: model, alias: "shared" }]]]
+              : []
+          )
+        );
+        fs.writeFileSync(
+          path.join(cwd, "config.example.yaml"),
+          stringify({
+            "api-keys": { claude: api },
+            oauth: { "model-alias": oauth }
+          })
+        );
+        const ranked = slots.flatMap(({ state, provider, model }) =>
+          typeof state === "number"
+            ? [{ provider, model, priority: state }]
+            : []
+        );
+        const unranked = slots.flatMap(({ state, provider, model }) =>
+          state === "oauth" ? [{ provider, model, priority: null }] : []
+        );
+        const count = ranked.length + unranked.length;
+        const conflict =
+          (count > 1 && unranked.length > 0) ||
+          ranked.some((route, index) =>
+            ranked
+              .slice(index + 1)
+              .some((peer) => peer.priority === route.priority)
+          );
+        let status: "disabled" | "unknown" | "ambiguous" | "resolved";
+        if (count === 0) {
+          status = slots.some(({ state }) => state === "disabled")
+            ? "disabled"
+            : "unknown";
+        } else {
+          status = conflict ? "ambiguous" : "resolved";
+        }
+        const routes =
+          unranked.length === 0
+            ? ranked.toSorted((left, right) => right.priority - left.priority)
+            : [...ranked, ...unranked];
+        const result = spawnSync(
+          process.execPath,
+          ["cliproxyapi/explain-route.ts", "shared"],
+          { cwd, encoding: "utf-8" }
+        );
+        const label = JSON.stringify(slots);
+        assert.equal(result.stderr, "", label);
+        assert.equal(result.status, status === "resolved" ? 0 : 1, label);
+        assert.deepEqual(JSON.parse(result.stdout), { status, routes }, label);
+      }
+    }
+  }
+});
